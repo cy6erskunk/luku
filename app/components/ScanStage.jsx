@@ -39,24 +39,22 @@ const SIZERS = [
   { dueCount: 0, repeatCount: 888, reverseCount: 888 },
 ];
 
-const plural = (n) => (n !== 1 ? "s" : "");
-
 function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {
   return (<>
     <div style={sectionLabel}>Review</div>
     {dueCount > 0 && (<>
       <h2 style={{ fontSize: 26, fontWeight: 400, margin: "0 0 16px" }}>
-        {dueCount} word{plural(dueCount)} due
+        {dueCount} word{dueCount !== 1 ? "s" : ""} due
       </h2>
       <button onClick={onStartReview} style={{ ...Bp, width: "100%", padding: "16px 18px", fontSize: 16 }}>
-        Review {dueCount} due word{plural(dueCount)} →
+        Review {dueCount} due word{dueCount !== 1 ? "s" : ""} →
       </button>
     </>)}
     {dueCount === 0 && repeatCount > 0 && (<>
       <h2 style={{ fontSize: 22, fontWeight: 400, margin: "0 0 4px" }}>All caught up</h2>
       <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>Nothing is due right now. Extra practice doesn&apos;t change the schedule.</p>
       <button onClick={onStartRepeat} style={{ ...Bg, width: "100%", borderColor: "rgba(74,124,158,0.3)", color: "#6a9ebe" }}>
-        Repeat {repeatCount} word{plural(repeatCount)} →
+        Repeat {repeatCount} word{repeatCount !== 1 ? "s" : ""} →
       </button>
     </>)}
     {/* Shown whenever a pass can be drawn, as before this screen led
