@@ -3,6 +3,7 @@ import Cropper from "react-easy-crop";
 import { Bp, Bg } from "../lib/styles.js";
 import ReverseButton from "./ReverseButton.jsx";
 import Spinner from "./Spinner.jsx";
+import { REVERSE_MIN_REVIEW_COUNT, REVERSE_SESSION_SIZE } from "../lib/reverse.js";
 
 const HORIZONTAL = 4 / 3;
 const VERTICAL = 3 / 4;
@@ -28,6 +29,52 @@ const nudgeButton = {
 };
 
 const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 8, fontFamily: "monospace" };
+
+// Stand-ins for the tallest each review state gets, with counts wide enough
+// that the real ones wrap no further than these do. The reverse count is
+// capped at a session's size (page.jsx), and a wider stand-in would wrap the
+// alpha tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
+// needs none of its own: it only ever replaces the reverse button, which is
+// taller at every width (the button wraps to more rows than the line does).
+const SIZERS = [
+  { dueCount: 888, repeatCount: 0, reverseCount: REVERSE_SESSION_SIZE },
+  { dueCount: 0, repeatCount: 888, reverseCount: REVERSE_SESSION_SIZE },
+];
+
+function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {
+  return (<>
+    <div style={sectionLabel}>Review</div>
+    {dueCount > 0 && (<>
+      <h2 style={{ fontSize: 26, fontWeight: 400, margin: "0 0 16px" }}>
+        {dueCount} word{dueCount !== 1 ? "s" : ""} due
+      </h2>
+      <button onClick={onStartReview} style={{ ...Bp, width: "100%", padding: "16px 18px", fontSize: 16 }}>
+        Review {dueCount} due word{dueCount !== 1 ? "s" : ""} →
+      </button>
+    </>)}
+    {dueCount === 0 && repeatCount > 0 && (<>
+      <h2 style={{ fontSize: 22, fontWeight: 400, margin: "0 0 4px" }}>All caught up</h2>
+      <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>Nothing is due right now. Extra practice doesn&apos;t change the schedule.</p>
+      <button onClick={onStartRepeat} style={{ ...Bg, width: "100%", borderColor: "rgba(74,124,158,0.3)", color: "#6a9ebe" }}>
+        Repeat {repeatCount} word{repeatCount !== 1 ? "s" : ""} →
+      </button>
+    </>)}
+    {/* Shown whenever a pass can be drawn, as before this screen led
+        with review: due and repeat can both be empty while words are
+        eligible, when every due word was added this session. */}
+    {reverseCount > 0 && (
+      <ReverseButton count={reverseCount} onClick={onStartReverse} style={{ width: "100%", marginTop: dueCount > 0 || repeatCount > 0 ? 10 : 0 }} />
+    )}
+    {/* In the button's place, so a new reader knows it is coming rather than
+        missing. Due or repeat is always above it: with neither, and nothing
+        eligible, there is no review section at all. */}
+    {reverseLocked && (
+      <p style={{ color: "#6b645e", fontSize: 12, lineHeight: 1.6, margin: "12px 0 0", textAlign: "center" }}>
+        Reverse practice (English → Finnish) unlocks once a word has passed {REVERSE_MIN_REVIEW_COUNT} reviews in a row.
+      </p>
+    )}
+  </>);
+}
 
 export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, onStartReverse }) {
   const [dragOver, setDragOver] = useState(false);
@@ -110,9 +157,10 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
 
   const showReverse = reverseCount > 0 && !!onStartReverse;
   const hasReview = repeatWords.length > 0 || dueWords.length > 0 || showReverse;
-  // While the list loads, the scan section is already in the compact shape a
-  // reader with words will see, so it doesn't shrink when the list arrives.
-  // (The review section still appears above it then.)
+  // While the list loads, the screen is already in the shape a reader with
+  // words will see — review section included — so for them nothing moves
+  // when the list arrives. A reader with no words at all sees the section
+  // collapse instead, once.
   const compactScan = hasReview || loadingWords;
   // At most one primary button on the screen: the due review when there is
   // one, otherwise picking a photo — and neither while the list loads, since
@@ -138,34 +186,36 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
     // without a drop area that a phone can't use and that crowded out review.
     <div {...dropProps} style={{ padding: "28px 20px 36px", display: "flex", flexDirection: "column", alignItems: "center", minHeight: "calc(100dvh - 65px)", outline: dragOver ? "1.5px dashed rgba(74,124,158,0.6)" : "none", outlineOffset: -10, background: dragOver ? "rgba(74,124,158,0.04)" : "transparent" }}>
       <div style={{ width: "100%", maxWidth: 400 }}>
-        {loadingWords && !hasReview && (
-          <div style={{ ...sectionLabel, minHeight: 60, display: "flex", alignItems: "center", gap: 8 }}><Spinner size={11} />Loading your words…</div>
-        )}
-
-        {hasReview && (
-          <section style={{ marginBottom: 32 }}>
-            <div style={sectionLabel}>Review</div>
-            {dueWords.length > 0 && (<>
-              <h2 style={{ fontSize: 26, fontWeight: 400, margin: "0 0 16px" }}>
-                {dueWords.length} word{dueWords.length !== 1 ? "s" : ""} due
-              </h2>
-              <button onClick={onStartReview} style={{ ...Bp, width: "100%", padding: "16px 18px", fontSize: 16 }}>
-                Review {dueWords.length} due word{dueWords.length !== 1 ? "s" : ""} →
-              </button>
-            </>)}
-            {dueWords.length === 0 && repeatWords.length > 0 && (<>
-              <h2 style={{ fontSize: 22, fontWeight: 400, margin: "0 0 4px" }}>All caught up</h2>
-              <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>Nothing is due right now. Extra practice doesn&apos;t change the schedule.</p>
-              <button onClick={onStartRepeat} style={{ ...Bg, width: "100%", borderColor: "rgba(74,124,158,0.3)", color: "#6a9ebe" }}>
-                Repeat {repeatWords.length} word{repeatWords.length !== 1 ? "s" : ""} →
-              </button>
-            </>)}
-            {/* Shown whenever a pass can be drawn, as before this screen led
-                with review: due and repeat can both be empty while words are
-                eligible, when every due word was added this session. */}
-            {showReverse && (
-              <ReverseButton count={reverseCount} onClick={onStartReverse} style={{ width: "100%", marginTop: dueWords.length > 0 || repeatWords.length > 0 ? 10 : 0 }} />
-            )}
+        {compactScan && (
+          // Every state this section can be in is laid out invisibly in the
+          // same grid cell as the real one, so the section is always as tall
+          // as its tallest state: nothing below it moves when the list
+          // arrives, or when a refresh turns "N words due" into "All caught
+          // up" or back.
+          <section style={{ marginBottom: 32, display: "grid" }}>
+            {SIZERS.map((counts, i) => (
+              <div key={i} aria-hidden="true" inert style={{ gridArea: "1 / 1", visibility: "hidden" }}>
+                <ReviewContent {...counts} />
+              </div>
+            ))}
+            {/* Block flow like the sizers, so the two lay out identically: a
+                flex column would stop the caught-up paragraph's margin
+                collapsing and stand it taller than its sizer. Only the loader,
+                which has no sizer of its own, becomes a column — the cell
+                stretches to the section, so the loader centres in it. */}
+            <div style={{ gridArea: "1 / 1", ...(hasReview ? null : { display: "flex", flexDirection: "column" }) }}>
+              {hasReview ? (
+                <ReviewContent
+                  dueCount={dueWords.length} onStartReview={onStartReview}
+                  repeatCount={repeatWords.length} onStartRepeat={onStartRepeat}
+                  reverseCount={showReverse ? reverseCount : 0} onStartReverse={onStartReverse}
+                  reverseLocked={reverseCount === 0 && !!onStartReverse}
+                />
+              ) : (<>
+                <div style={sectionLabel}>Review</div>
+                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "#4a7c9e", fontSize: 13 }}><Spinner size={13} />Loading your words…</div>
+              </>)}
+            </div>
           </section>
         )}
 

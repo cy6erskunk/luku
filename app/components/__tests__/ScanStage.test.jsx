@@ -17,13 +17,34 @@ describe("ScanStage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Reverse practice/ }));
     expect(onStartReverse).toHaveBeenCalled();
-    expect(screen.queryByText("All caught up")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "All caught up" })).toBeNull();
+  });
+
+  it("says when reverse practice unlocks while no word is ready for it", () => {
+    const { rerender } = render(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={0} onStartReverse={vi.fn()} />);
+    expect(screen.getByText(/Reverse practice .* unlocks once a word has passed 2 reviews in a row/)).toBeTruthy();
+
+    rerender(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={3} onStartReverse={vi.fn()} />);
+    expect(screen.queryByText(/unlocks once/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Reverse practice/ })).toBeTruthy();
   });
 
   it("says the word list is loading rather than offering no review at all", () => {
     render(<ScanStage image={image()} loadingWords dueWords={[]} repeatWords={[]} />);
 
     expect(screen.getByText("Loading your words…")).toBeTruthy();
+  });
+
+  it("lays out every review state hidden, so the section keeps one height", () => {
+    // The visible state sits over invisible copies of the tallest due and
+    // caught-up layouts; they must stay out of reach of keyboard and reader.
+    const { container } = render(<ScanStage image={image()} loadingWords dueWords={[]} repeatWords={[]} />);
+
+    const sizers = container.querySelectorAll('[aria-hidden="true"][inert]');
+    expect(sizers.length).toBe(2);
+    expect(sizers[0].textContent).toMatch(/words due/);
+    expect(sizers[1].textContent).toMatch(/All caught up/);
+    expect(screen.queryAllByRole("button", { name: /Review|Repeat|Reverse/ })).toHaveLength(0);
   });
 
   it("takes a dropped image anywhere on the screen", () => {

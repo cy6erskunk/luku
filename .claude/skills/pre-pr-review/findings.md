@@ -489,3 +489,31 @@ Missed because: tests and screenshots covered the states the new layout was
 designed around, not every state the old one handled.
 Check: for each control a layout change moves, what condition showed it
 before, and is that condition still the only one gating it now?
+
+## F42 — Invisible duplicate content satisfies a test's text query
+PR #246 · self-review · tests / layout · fixed · open
+What happened: the home screen's review section gained `aria-hidden`
+sizer copies of its tallest layouts. `page.test.jsx`'s
+`findByText("All caught up")` then resolved on the hidden copy while the list
+was still loading, so the test passed without the visible state ever
+appearing. The suite stayed green, which hid it.
+Missed because: the author fixed the ScanStage test that broke on the
+duplicate text, but a query that found *one* match (the hidden one, before the
+real one rendered) did not break, so it was not looked at.
+Check: when a change renders hidden or duplicate copies of text, grep every
+test that queries that text — including other files — and move it to a role
+query, which skips `aria-hidden` content.
+
+## F43 — A sizer laid out in a different formatting context from what it sizes
+PR #246 · second agent review · UI / layout · fixed · open
+What happened: the review section's visible cell became a flex column to
+centre the loader, while its invisible sizers stayed in block flow. Flex
+items' margins don't collapse, so the caught-up paragraph's default top
+margin stood the real content 4px taller than its sizer, and the scan
+section moved on load — the jump the PR existed to remove. The re-measure
+after the change skipped exactly that state.
+Missed because: the change looked like it only touched the loader, so only
+the loader and a few states were measured again.
+Check: when content is sized by a hidden copy (or any stand-in), do both lay
+out in the same formatting context — display, margins, line boxes — and was
+every state measured again after the change, not just the one it was for?
