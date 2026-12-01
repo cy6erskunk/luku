@@ -221,7 +221,10 @@ describe("page with a signed-in user", () => {
     mockApi({ words: [{ ...WORD, next_review_at: "2999-01-01T00:00:00.000Z" }] });
     render(<Luku />);
 
-    expect(await screen.findByText("All caught up")).toBeTruthy();
+    // By role, not text: the scan stage keeps an invisible copy of this
+    // layout to hold its height, and a text query finds that copy even while
+    // the list is still loading.
+    expect(await screen.findByRole("heading", { name: "All caught up" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Repeat 1 word/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /due word/ })).toBeNull();
   });

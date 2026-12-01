@@ -31,7 +31,9 @@ const nudgeButton = {
 const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 8, fontFamily: "monospace" };
 
 // Stand-ins for the tallest each review state gets, with counts wide enough
-// that the real ones wrap no further than these do.
+// that the real ones wrap no further than these do. The reverse-locked line
+// needs none of its own: it only ever replaces the reverse button, which is
+// taller at every width (the button wraps to more rows than the line does).
 const SIZERS = [
   { dueCount: 888, repeatCount: 0, reverseCount: 888 },
   { dueCount: 0, repeatCount: 888, reverseCount: 888 },
