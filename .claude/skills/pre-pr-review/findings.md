@@ -489,3 +489,17 @@ Missed because: tests and screenshots covered the states the new layout was
 designed around, not every state the old one handled.
 Check: for each control a layout change moves, what condition showed it
 before, and is that condition still the only one gating it now?
+
+## F42 — Invisible duplicate content satisfies a test's text query
+PR (this branch, fixed-height review section) · self-review · tests / layout · fixed · open
+What happened: the home screen's review section gained `aria-hidden`
+sizer copies of its tallest layouts. `page.test.jsx`'s
+`findByText("All caught up")` then resolved on the hidden copy while the list
+was still loading, so the test passed without the visible state ever
+appearing. The suite stayed green, which hid it.
+Missed because: the author fixed the ScanStage test that broke on the
+duplicate text, but a query that found *one* match (the hidden one, before the
+real one rendered) did not break, so it was not looked at.
+Check: when a change renders hidden or duplicate copies of text, grep every
+test that queries that text — including other files — and move it to a role
+query, which skips `aria-hidden` content.
