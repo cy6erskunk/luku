@@ -3,7 +3,7 @@ import Cropper from "react-easy-crop";
 import { Bp, Bg } from "../lib/styles.js";
 import ReverseButton from "./ReverseButton.jsx";
 import Spinner from "./Spinner.jsx";
-import { REVERSE_MIN_REVIEW_COUNT } from "../lib/reverse.js";
+import { REVERSE_MIN_REVIEW_COUNT, REVERSE_SESSION_SIZE } from "../lib/reverse.js";
 
 const HORIZONTAL = 4 / 3;
 const VERTICAL = 3 / 4;
@@ -31,12 +31,14 @@ const nudgeButton = {
 const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 8, fontFamily: "monospace" };
 
 // Stand-ins for the tallest each review state gets, with counts wide enough
-// that the real ones wrap no further than these do. The reverse-locked line
+// that the real ones wrap no further than these do. The reverse count is
+// capped at a session's size (page.jsx), and a wider stand-in would wrap the
+// alpha tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
 // needs none of its own: it only ever replaces the reverse button, which is
 // taller at every width (the button wraps to more rows than the line does).
 const SIZERS = [
-  { dueCount: 888, repeatCount: 0, reverseCount: 888 },
-  { dueCount: 0, repeatCount: 888, reverseCount: 888 },
+  { dueCount: 888, repeatCount: 0, reverseCount: REVERSE_SESSION_SIZE },
+  { dueCount: 0, repeatCount: 888, reverseCount: REVERSE_SESSION_SIZE },
 ];
 
 function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {
@@ -156,8 +158,9 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
   const showReverse = reverseCount > 0 && !!onStartReverse;
   const hasReview = repeatWords.length > 0 || dueWords.length > 0 || showReverse;
   // While the list loads, the screen is already in the shape a reader with
-  // words will see — review section included — so nothing moves when the
-  // list arrives.
+  // words will see — review section included — so for them nothing moves
+  // when the list arrives. A reader with no words at all sees the section
+  // collapse instead, once.
   const compactScan = hasReview || loadingWords;
   // At most one primary button on the screen: the due review when there is
   // one, otherwise picking a photo — and neither while the list loads, since
@@ -187,17 +190,20 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
           // Every state this section can be in is laid out invisibly in the
           // same grid cell as the real one, so the section is always as tall
           // as its tallest state: nothing below it moves when the list
-          // arrives, or when the last due word is graded and "All caught up"
-          // takes its place.
+          // arrives, or when a refresh turns "N words due" into "All caught
+          // up" or back.
           <section style={{ marginBottom: 32, display: "grid" }}>
             {SIZERS.map((counts, i) => (
               <div key={i} aria-hidden="true" inert style={{ gridArea: "1 / 1", visibility: "hidden" }}>
                 <ReviewContent {...counts} />
               </div>
             ))}
-            {/* A grid item stretches to the cell, so the column fills the
-                section's full height and the loader can centre in it. */}
-            <div style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column" }}>
+            {/* Block flow like the sizers, so the two lay out identically: a
+                flex column would stop the caught-up paragraph's margin
+                collapsing and stand it taller than its sizer. Only the loader,
+                which has no sizer of its own, becomes a column — the cell
+                stretches to the section, so the loader centres in it. */}
+            <div style={{ gridArea: "1 / 1", ...(hasReview ? null : { display: "flex", flexDirection: "column" }) }}>
               {hasReview ? (
                 <ReviewContent
                   dueCount={dueWords.length} onStartReview={onStartReview}
