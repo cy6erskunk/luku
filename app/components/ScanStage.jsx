@@ -197,7 +197,9 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
                 <ReviewContent {...counts} />
               </div>
             ))}
-            <div style={{ gridArea: "1 / 1" }}>
+            {/* A grid item stretches to the cell, so the column fills the
+                section's full height and the loader can centre in it. */}
+            <div style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column" }}>
               {hasReview ? (
                 <ReviewContent
                   dueCount={dueWords.length} onStartReview={onStartReview}
@@ -207,7 +209,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
                 />
               ) : (<>
                 <div style={sectionLabel}>Review</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#4a7c9e", fontSize: 13 }}><Spinner size={13} />Loading your words…</div>
+                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "#4a7c9e", fontSize: 13 }}><Spinner size={13} />Loading your words…</div>
               </>)}
             </div>
           </section>
