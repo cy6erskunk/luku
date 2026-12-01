@@ -20,6 +20,15 @@ describe("ScanStage", () => {
     expect(screen.queryByRole("heading", { name: "All caught up" })).toBeNull();
   });
 
+  it("says when reverse practice unlocks while no word is ready for it", () => {
+    const { rerender } = render(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={0} onStartReverse={vi.fn()} />);
+    expect(screen.getByText(/Reverse practice .* unlocks once a word has passed 2 reviews in a row/)).toBeTruthy();
+
+    rerender(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={3} onStartReverse={vi.fn()} />);
+    expect(screen.queryByText(/unlocks once/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Reverse practice/ })).toBeTruthy();
+  });
+
   it("says the word list is loading rather than offering no review at all", () => {
     render(<ScanStage image={image()} loadingWords dueWords={[]} repeatWords={[]} />);
 

@@ -3,6 +3,7 @@ import Cropper from "react-easy-crop";
 import { Bp, Bg } from "../lib/styles.js";
 import ReverseButton from "./ReverseButton.jsx";
 import Spinner from "./Spinner.jsx";
+import { REVERSE_MIN_REVIEW_COUNT } from "../lib/reverse.js";
 
 const HORIZONTAL = 4 / 3;
 const VERTICAL = 3 / 4;
@@ -38,7 +39,7 @@ const SIZERS = [
 
 const plural = (n) => (n !== 1 ? "s" : "");
 
-function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse }) {
+function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {
   return (<>
     <div style={sectionLabel}>Review</div>
     {dueCount > 0 && (<>
@@ -61,6 +62,14 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
         eligible, when every due word was added this session. */}
     {reverseCount > 0 && (
       <ReverseButton count={reverseCount} onClick={onStartReverse} style={{ width: "100%", marginTop: dueCount > 0 || repeatCount > 0 ? 10 : 0 }} />
+    )}
+    {/* In the button's place, so a new reader knows it is coming rather than
+        missing. Due or repeat is always above it: with neither, and nothing
+        eligible, there is no review section at all. */}
+    {reverseLocked && (
+      <p style={{ color: "#6b645e", fontSize: 12, lineHeight: 1.6, margin: "12px 0 0", textAlign: "center" }}>
+        Reverse practice (English → Finnish) unlocks once a word has passed {REVERSE_MIN_REVIEW_COUNT} reviews in a row.
+      </p>
     )}
   </>);
 }
@@ -192,6 +201,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
                   dueCount={dueWords.length} onStartReview={onStartReview}
                   repeatCount={repeatWords.length} onStartRepeat={onStartRepeat}
                   reverseCount={showReverse ? reverseCount : 0} onStartReverse={onStartReverse}
+                  reverseLocked={reverseCount === 0 && !!onStartReverse}
                 />
               ) : (<>
                 <div style={sectionLabel}>Review</div>
