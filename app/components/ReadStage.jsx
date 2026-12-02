@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import TranslationPopup from "./TranslationPopup.jsx";
 import { Bp, Bg } from "../lib/styles.js";
+import { plural } from "../../lib/shared/plural.js";
 import Spinner from "./Spinner.jsx";
 
 export default function ReadStage({
@@ -86,7 +87,7 @@ export default function ReadStage({
       <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, padding: "12px 18px", background: "linear-gradient(to top,#0f1117 60%,transparent)", zIndex: 50, display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
         {newWords.length > 0 && (
           <button onClick={onStartNewReview} disabled={loadingWords} style={{ ...Bp, width: "100%", maxWidth: 480, display: "block", opacity: loadingWords ? 0.5 : 1 }}>
-            Done Reading → Review {newWords.length} new word{newWords.length !== 1 ? "s" : ""}
+            Done Reading → Review {newWords.length} new {plural(newWords.length, "word", "words")}
           </button>
         )}
         {(newWords.length === 0 || dueWords.length > 0) && (

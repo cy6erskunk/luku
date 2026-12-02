@@ -79,7 +79,8 @@ lib/                            # Server-only (except shared/); app/lib/ is the 
 ├── shared/                     # The one isomorphic tier — no imports, so it is safe to bundle
 │   ├── sampleRate.js           # Sentry sample-rate parsing, used by server, edge and browser configs
 │   ├── schedule.js             # The columns a grade writes: /api/reviews' reply and applySchedule's merge
-│   └── exampleGuide.js         # What makes an example memorable; shared by api.js prompts and MCP tool descriptions
+│   ├── exampleGuide.js         # What makes an example memorable; shared by api.js prompts and MCP tool descriptions
+│   └── plural.js               # plural(n, one, many): the one way counts are written, in the UI and in bot copy
 ├── db.js                       # getDb() -> neon(DATABASE_URL)
 ├── srs.js                      # calcSRS() — simplified SM-2; also easeDelta/DEFAULT_EASE_FACTOR, quoted by the MCP instructions
 ├── reviews.js                  # Due-word queries + gradeWord, shared by web and bot
