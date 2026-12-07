@@ -510,6 +510,16 @@ migration can recover it.
   URL only you can reach — `localhost`, a VPN, a preview deployment with
   protection on — fails there and succeeds locally.
 
+- **Sign-in fails anywhere in the flow — an error from Neon before or after
+  approval, or a client that keeps asking you to sign in again.** Before
+  anything else, check that `MCP_OAUTH_RESOURCE` on the deployment you are
+  calling and **Server URL** in Neon's MCP server section match character for
+  character: scheme, host, path, no trailing slash on one side only. Neon only
+  issues tokens to self-registering clients for its Server URL, and Luku only
+  accepts tokens for `MCP_OAUTH_RESOURCE`, so any difference stops the flow.
+  The second `curl` under *Connect with sign-in* shows the value Luku
+  advertises.
+
 - **Signing in through a connector loops back to the sign-in page, or ends on
   "This page is where an app … sends you".** The second means Luku's login page
   was opened without the signed query Neon adds, so the authorization has
