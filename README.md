@@ -353,19 +353,23 @@ token Neon Auth issued. Panel tokens keep working alongside it.
 It is off until you turn it on, because it takes configuration on both sides
 that must agree exactly:
 
-1. **In the Neon Console**, on the branch your deployment uses, enable the
-   OAuth provider plugin (**Settings → Better Auth → Plugins**). Neon describes
-   it as a preview, so it may not be on every account yet.
-2. **Register the resource**: add `https://your-app.vercel.app/api/mcp` — your
-   production URL, exactly — as a protected resource. It becomes every token's
-   audience.
+1. **In the Neon Console**, on the branch your deployment uses, go to
+   **Settings → Better Auth** and turn on **Enable OAuth provider** in the
+   **OAuth provider** section.
+2. **Set the MCP server URL**: in the **MCP server** section, put
+   `https://your-app.vercel.app/api/mcp` — your production URL, exactly — in
+   **Server URL**. It becomes every token's audience. Use that field, not
+   **Resource URLs**, which is for other APIs: a client that registers itself
+   (step 4) can only get tokens for the MCP server URL, so Luku's URL listed
+   under Resource URLs leaves those clients without a token for it.
 3. **Point it at Luku's pages**: the login page is
    `https://your-app.vercel.app/oauth/login`, the consent page
    `https://your-app.vercel.app/oauth/consent`.
-4. **Client registration**: Neon accepts Client ID Metadata Documents, which
-   is what the MCP specification recommends. If a client fails at the
-   registration step, also enable dynamic client registration — older clients
-   still use it.
+4. **Client registration**: **Client ID Metadata Documents**, which is what the
+   MCP specification recommends, is on by default once the server URL is set.
+   If a client fails at the registration step, also turn on **Dynamic client
+   registration (legacy)** — older clients still use it, and it is off by
+   default.
 5. **In Vercel**, set `MCP_OAUTH_RESOURCE` to the same URL as step 2, for
    Production, and redeploy.
 
@@ -384,7 +388,7 @@ cards: you should see your own. An empty list for an account that has cards
 means the token's user id is not the one Luku stores cards under — please open
 an issue rather than working around it.
 
-Preview deployments have their own URLs, which are not the registered resource,
+Preview deployments have their own URLs, which are not the registered server URL,
 so leave `MCP_OAUTH_RESOURCE` unset there: they fall back to panel tokens.
 
 ### What it can and cannot change
@@ -505,6 +509,16 @@ migration can recover it.
   request comes from Anthropic's egress range rather than your machine, so a
   URL only you can reach — `localhost`, a VPN, a preview deployment with
   protection on — fails there and succeeds locally.
+
+- **Sign-in fails anywhere in the flow — an error from Neon before or after
+  approval, or a client that keeps asking you to sign in again.** Before
+  anything else, check that `MCP_OAUTH_RESOURCE` on the deployment you are
+  calling and **Server URL** in Neon's MCP server section match character for
+  character: scheme, host, path, no trailing slash on one side only. Neon only
+  issues tokens to self-registering clients for its Server URL, and Luku only
+  accepts tokens for `MCP_OAUTH_RESOURCE`, so any difference stops the flow.
+  The second `curl` under *Connect with sign-in* shows the value Luku
+  advertises.
 
 - **Signing in through a connector loops back to the sign-in page, or ends on
   "This page is where an app … sends you".** The second means Luku's login page
