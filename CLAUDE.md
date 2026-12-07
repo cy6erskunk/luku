@@ -220,7 +220,7 @@ what matters when changing it:
   touches the database. Neither `lib/mcp/protocol.js` nor `lib/mcp/tools.js`
   knows which credential it was; they take a `userId`.
 - **OAuth is opt-in per deployment, through `MCP_OAUTH_RESOURCE`.** It is the
-  token's audience and must equal the resource registered on the Neon branch
+  token's audience and must equal the MCP server URL set on the Neon branch
   exactly, so it stays off until both sides are configured: unset, no challenge
   names the metadata and `/.well-known/oauth-protected-resource` is a 404. An
   unreachable Neon must surface as an error, never as a 401 — a 401 tells the
@@ -465,7 +465,7 @@ thread instead.
 | `DATABASE_URL` | Yes | Neon pooled connection string |
 | `NEON_AUTH_BASE_URL` | Yes | Neon Auth base URL. The Vercel–Neon integration sets `VITE_NEON_AUTH_URL` instead, which `lib/auth/server.js` copies across |
 | `NEON_AUTH_COOKIE_SECRET` | Yes | Signs Neon Auth's session-cache cookie; at least 32 characters (`openssl rand -base64 32`). Without it sign-in reports itself unavailable and every session route returns 500; the cause is in the server log and Sentry |
-| `MCP_OAUTH_RESOURCE` | No | Turns on OAuth sign-in for the MCP server. The MCP endpoint's public URL (`https://<app>/api/mcp`), registered as a resource on the Neon branch's OAuth provider; it becomes the token's `aud`, so it must match exactly. Unset, panel tokens are the only credential |
+| `MCP_OAUTH_RESOURCE` | No | Turns on OAuth sign-in for the MCP server. The MCP endpoint's public URL (`https://<app>/api/mcp`), set as the **Server URL** in the MCP server section of the Neon branch's OAuth provider (not under Resource URLs); it becomes the token's `aud`, so it must match exactly. Unset, panel tokens are the only credential |
 | `ANTHROPIC_API_KEY` | No | **Development only.** `/api/claude` falls back to it and the client skips the key screen; a key the user typed still wins. Ignored when `NODE_ENV=production`, so a deployment never spends one key on every signed-in user |
 | `TELEGRAM_BOT_TOKEN` | No | Telegram bot only. The most sensitive secret here — it grants full control of the bot |
 | `TELEGRAM_BOT_USERNAME` | No | Telegram bot only; used to build the `t.me` deep link |
