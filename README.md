@@ -361,7 +361,7 @@ that must agree exactly:
    **Server URL**. It becomes every token's audience. Use that field, not
    **Resource URLs**, which is for other APIs: a client that registers itself
    (step 4) can only get tokens for the MCP server URL, so Luku's URL listed
-   under Resource URLs leaves every MCP client without a token for it.
+   under Resource URLs leaves those clients without a token for it.
 3. **Point it at Luku's pages**: the login page is
    `https://your-app.vercel.app/oauth/login`, the consent page
    `https://your-app.vercel.app/oauth/consent`.
