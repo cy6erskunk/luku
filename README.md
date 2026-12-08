@@ -544,10 +544,18 @@ refresh token at Neon, may live on, but every token it gets from them is
 refused. Removing the connector in the client deletes only that client's copy:
 use Disconnect to cut it off.
 
+Luku can only refuse an app by its client id, so Disconnect is all-or-nothing
+for that app. An app that uses one client id everywhere, as claude.ai does, is
+cut off on every device where you connected it by signing in. When you connect
+it again, those other devices get their access back too. To cut off a single
+lost device for good, use a panel token there.
+
 To connect a disconnected client again, add it again. You will see Luku's
 consent screen, and approving there undoes the disconnect. If the panel says a
 client is cut off but still listed, Neon kept the approval. Press Disconnect
-again; the client is refused either way.
+again before re-adding the app. While the approval is still listed, Neon skips
+Luku's consent screen, so the disconnect is never undone and the app keeps
+asking you to sign in.
 
 Disconnect needs the `mcp_oauth_revocations` table, so re-run `db/schema.sql`
 after updating. Until then, every call made with sign-in fails with `-32603`.

@@ -242,11 +242,18 @@ what matters when changing it:
   whose `(sub, client_id)` has a row. That makes an access token cost one
   database read, after the signature check. A token with no `client_id` is
   refused because no revocation could match it. Disconnect writes the row
-  *before* deleting the consents, so a half-done disconnect still refuses the
-  client and leaves it listed for a retry. The row is lifted only by Luku's
-  consent page, which POSTs the client id just before `consent({ accept:
-  true })`. Deleting the consent is what makes a re-authorization reach that
-  page instead of being skipped. Don't drop either half.
+  *before* asking Neon anything, and without requiring a consent row, so a
+  half-done disconnect or an outage at Neon still refuses the client. The
+  row is lifted only by Luku's consent page, which POSTs the client id just
+  *before* `consent({ accept: true })`. After that call would be too late:
+  the redirect plugin can leave the page, and the client can call Luku with
+  its new token, before a later lift lands. If `consent()` fails, the page
+  DELETEs to put the refusal back. Deleting the consent is what makes a
+  re-authorization reach that page instead of being skipped. Don't drop
+  either half. The key is `(user, client_id)` because the tokens carry
+  nothing more specific to a grant. With a shared client id (claude.ai's
+  CIMD URL), Disconnect cuts off every device and re-approval restores them
+  all. The panel and README say so.
 - Tokens are stored **hashed**, never expire, and are revoked. Only
   `left(token_hash, 8)` ever reaches the browser, so the panel can list and
   revoke without being handed a credential.

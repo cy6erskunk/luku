@@ -209,24 +209,38 @@ export function OAuthConsent() {
 
   const answer = async (accept) => {
     setErr(""); setBusy(true);
+    // A client the reader disconnected earlier is still refused by Luku. If
+    // they now approve the same one again, that refusal has to go first, or
+    // the token they are approving would be refused and the client would
+    // send them back here forever. First, not after consent(): the auth
+    // client's redirect plugin can leave the page as soon as consent()
+    // answers, and the client may call Luku with its new token before a
+    // later lift lands. A 404 means this deployment has OAuth off and so has
+    // no refusals to lift.
+    const clientId = accept ? query.get("client_id") : null;
+    let lifted = false;
     try {
-      // A client the reader disconnected earlier is still refused by Luku. If
-      // they now approve the same one again, that refusal has to go first, or
-      // the token they are approving would be refused and the client would
-      // send them back here forever. A 404 means this deployment has OAuth off
-      // and so has no refusals to lift.
-      const clientId = query.get("client_id");
-      if (accept && clientId) {
+      if (clientId) {
         const res = await fetch("/api/mcp/connections", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ client_id: clientId }),
         });
         if (!res.ok && res.status !== 404) throw new Error(`Re-approval failed (${res.status})`);
+        lifted = res.ok;
       }
       follow(await authClient.oauth2.consent({ accept }));
     } catch (e) {
       reportClientError("[oauth consent]", e);
+      // The approval did not go through, so put the refusal back. Without
+      // this, a disconnected client's old tokens would work again with no
+      // approval on record, which also means no row in the panel to
+      // disconnect it from.
+      if (lifted) {
+        fetch(`/api/mcp/connections?client_id=${encodeURIComponent(clientId)}`, { method: "DELETE" })
+          .then((res) => { if (!res.ok) throw new Error(`Re-refusal failed (${res.status})`); })
+          .catch((e2) => reportClientError("[oauth consent re-refuse]", e2));
+      }
       setErr(`Could not send your answer. ${RESTART_CONNECTION}`);
       setBusy(false);
     }

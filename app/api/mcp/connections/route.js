@@ -4,8 +4,8 @@
  *
  * Session-authenticated, like /api/mcp/tokens. The user id every query is
  * scoped by is the session's, and the consent list comes from Neon Auth for
- * that same session, so a client id in the request can only name one of the
- * reader's own connections. See lib/mcp/oauthConnections.js for why a
+ * that same session, so whatever client id a request names, it can only
+ * refuse or restore a client for the reader's own account. See lib/mcp/oauthConnections.js for why a
  * disconnect is a Luku-side revocation and not only a deleted consent.
  */
 import * as Sentry from "@sentry/nextjs";
@@ -13,7 +13,7 @@ import { getAuth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
 import { oauthEnabled } from "@/lib/mcp/oauth";
 import {
-  disconnectClient, isWellFormedClientId, liftRevocation, listConnections, listConsents,
+  disconnectClient, isWellFormedClientId, liftRevocation, listConnections,
 } from "@/lib/mcp/oauthConnections";
 
 async function requireUser() {
@@ -38,7 +38,10 @@ export async function GET() {
   }
 }
 
-/** Disconnect: `?client_id=`. */
+/**
+ * Disconnect: `?client_id=`. Also what Luku's consent page calls to put a
+ * refusal back when an Allow it lifted the refusal for then fails.
+ */
 export async function DELETE(request) {
   const user = await requireUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -47,26 +50,14 @@ export async function DELETE(request) {
   const clientId = new URL(request.url).searchParams.get("client_id");
   if (!isWellFormedClientId(clientId)) return Response.json({ error: "Missing client_id" }, { status: 400 });
 
-  const auth = getAuth();
-  let consents;
-  try {
-    consents = await listConsents(auth);
-  } catch (e) {
-    Sentry.captureException(e);
-    return Response.json({ error: "Could not reach sign-in" }, { status: 502 });
-  }
-
-  const result = await disconnectClient(auth, getDb(), user.id, clientId, consents);
-  if (!result.found) return Response.json({ error: "Not found" }, { status: 404 });
-  // The reader is told only that the row stayed; why Neon kept it is the
+  const result = await disconnectClient(getAuth(), getDb(), user.id, clientId);
+  // The reader is told only that the row may have stayed; why is the
   // operator's to find.
-  if (result.consentsLeft > 0) {
-    Sentry.captureMessage(`deleteConsent failed for ${result.consentsLeft} consent(s)`, "warning");
-  }
+  if (result.error) Sentry.captureException(result.error);
   // The client is refused from here on whatever happened to the consent. The
-  // reply says whether it is still listed, so the panel can say why it is
+  // reply says whether it may still be listed, so the panel can say why it is
   // still there instead of looking like the button did nothing.
-  return Response.json({ ok: true, still_listed: result.consentsLeft > 0 });
+  return Response.json({ ok: true, still_listed: result.stillListed });
 }
 
 /**

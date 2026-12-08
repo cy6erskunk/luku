@@ -336,6 +336,17 @@ describe("OAuth connections", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/sign-in connections \(502\)/);
   });
 
+  it("keeps saying the sign-in list failed after another action clears the error line", async () => {
+    stubApi({ oauth: true, connectionsGet: { ok: false, status: 502, json: () => Promise.resolve({}) } });
+    setup();
+
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Create a token" }));
+    await screen.findByText(TOKEN);
+
+    expect(screen.getByRole("alert").textContent).toMatch(/may still have access/);
+  });
+
   it("disconnects by client id and drops the client from the list", async () => {
     const calls = stubApi({ oauth: true, connections: [CLAUDE] });
     setup();

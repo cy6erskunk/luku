@@ -1,9 +1,9 @@
 /**
  * The reader's OAuth connections. Every case is about a disconnect holding and
  * staying the reader's own: it is scoped by the session, it refuses the
- * client on Luku's side before touching Neon's consent, a half-done
- * disconnect still refuses the client, and only the session's user can lift
- * a refusal.
+ * client on Luku's side before asking Neon anything, a half-done disconnect
+ * or a Neon outage still refuses the client, and only the session's user can
+ * lift a refusal.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fakeSql } from "@/lib/__tests__/helpers/fakeSql.js";
@@ -110,10 +110,11 @@ describe("DELETE /api/mcp/connections", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns 404, writing nothing, for a client that is not among the reader's consents", async () => {
-    const res = await DELETE(del("c-someone-elses"));
-    expect(res.status).toBe(404);
-    expect(mocks.sql.calls).toHaveLength(0);
+  it("refuses a client that has no consent left, which may still hold working tokens", async () => {
+    const res = await DELETE(del("c-unlisted"));
+
+    expect(await res.json()).toEqual({ ok: true, still_listed: false });
+    expect(mocks.sql.calls[0].values).toEqual(["u1", "c-unlisted"]);
     expect(mocks.oauth2.deleteConsent).not.toHaveBeenCalled();
   });
 
@@ -127,6 +128,7 @@ describe("DELETE /api/mcp/connections", () => {
     // The refusal is what stops the client; a consent deleted first and a
     // failed insert after it would leave a client unlisted and still working.
     expect(mocks.order).toEqual(["sql", "deleteConsent", "deleteConsent"]);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it("still refuses the client when Neon will not delete a consent, and says it is still listed", async () => {
@@ -137,7 +139,7 @@ describe("DELETE /api/mcp/connections", () => {
 
     expect(await res.json()).toEqual({ ok: true, still_listed: true });
     expect(mocks.sql.calls).toHaveLength(1);
-    expect(Sentry.captureMessage).toHaveBeenCalled();
+    expect(Sentry.captureException).toHaveBeenCalled();
   });
 
   it("deletes no consent when the refusal cannot be written", async () => {
@@ -146,11 +148,14 @@ describe("DELETE /api/mcp/connections", () => {
     expect(mocks.oauth2.deleteConsent).not.toHaveBeenCalled();
   });
 
-  it("answers 502, writing nothing, when the consent list cannot be read", async () => {
+  it("still refuses the client when Neon cannot list consents, and says it may still be listed", async () => {
+    // An outage at Neon must not keep a client connected.
     mocks.oauth2.getConsents.mockResolvedValue({ data: null, error: { status: 502, message: "Bad Gateway" } });
     const res = await DELETE(del("c-claude"));
-    expect(res.status).toBe(502);
-    expect(mocks.sql.calls).toHaveLength(0);
+
+    expect(await res.json()).toEqual({ ok: true, still_listed: true });
+    expect(mocks.sql.calls[0].text).toContain("INSERT INTO mcp_oauth_revocations");
+    expect(Sentry.captureException).toHaveBeenCalled();
   });
 });
 

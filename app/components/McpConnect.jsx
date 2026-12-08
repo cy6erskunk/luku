@@ -30,6 +30,9 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
   // loaded (or when the load failed, which the error line says), so "none"
   // is only ever said about a list that actually came back empty.
   const [connections, setConnections] = useState(null);
+  // Kept apart from `err`, which every action clears: once the shared line is
+  // gone, a failed list and an empty one would look the same.
+  const [connectionsErr, setConnectionsErr] = useState("");
   // The token on display, with the short id of its own row, so revoking that
   // row from the list below can stop showing a credential that is already dead.
   const [minted, setMinted] = useState(null);
@@ -74,7 +77,7 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
             const json = await res.json();
             if (!cancelled) setConnections(json.connections ?? []);
           })
-          .catch((e) => { if (!cancelled) setErr(e.message); });
+          .catch((e) => { if (!cancelled) setConnectionsErr(e.message); });
       })
       // An empty list and a failed load must not look alike: one offers
       // Connect, the other has no idea what is already connected.
@@ -296,6 +299,12 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
             </div>
           )}
 
+          {oauthOn && connectionsErr && (
+            <div role="alert" style={{ fontSize: 12, color: "#c48a8a", marginTop: 14, lineHeight: 1.6 }}>
+              ⚠ {connectionsErr}. Clients you connected by signing in may still have access.
+            </div>
+          )}
+
           {oauthOn && connections !== null && connections.length > 0 && (
             <div style={{ marginTop: 22, borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: 14 }}>
               <div style={{ fontSize: 12, color: "#6b645e", marginBottom: 10 }}>Connected by signing in</div>
@@ -319,6 +328,10 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
                   </button>
                 </div>
               ))}
+              <div style={{ fontSize: 11, color: "#6b645e", marginTop: 8, lineHeight: 1.6 }}>
+                Disconnect cuts off every device where you connected that app by
+                signing in. Connecting it again restores them all.
+              </div>
             </div>
           )}
         </div>

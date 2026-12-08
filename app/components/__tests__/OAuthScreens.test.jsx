@@ -220,6 +220,24 @@ describe("OAuthConsent", () => {
     expect(mocks.fetch.mock.invocationCallOrder[0]).toBeLessThan(mocks.consent.mock.invocationCallOrder[0]);
   });
 
+  it("puts the refusal back when Allow lifted it and the approval then failed", async () => {
+    // Otherwise the disconnected client's old tokens would work again with no
+    // approval on record and no row in the panel to disconnect it from.
+    at(SIGNED);
+    signedIn();
+    mocks.consent.mockRejectedValue(new Error("network"));
+    render(<OAuthConsent />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    await screen.findByRole("alert");
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    expect(mocks.fetch.mock.calls[1]).toEqual([
+      "/api/mcp/connections?client_id=https%3A%2F%2Fclaude.ai%2Fclient.json",
+      { method: "DELETE" },
+    ]);
+  });
+
   it("lifts nothing on Deny", async () => {
     at(SIGNED);
     signedIn();
