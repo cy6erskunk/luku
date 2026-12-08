@@ -19,8 +19,10 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("@/lib/db", () => ({ getDb: () => mocks.sql }));
 vi.mock("@neon/oauth/mcp", () => ({ createMcpAuth: () => ({}) }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
 
 const { GET, DELETE, POST } = await import("../route.js");
+const Sentry = await import("@sentry/nextjs");
 
 const CONSENTS = [
   { id: "k1", clientId: "c-claude", userId: "u1", createdAt: "2026-11-02T00:00:00Z" },
@@ -33,6 +35,7 @@ const del = (clientId) =>
 const post = (body) => ({ json: () => Promise.resolve(body) });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.stubEnv("MCP_OAUTH_RESOURCE", "https://luku.test/api/mcp");
   mocks.session = { user: { id: "u1" } };
   mocks.order = [];
@@ -78,10 +81,19 @@ describe("GET /api/mcp/connections", () => {
     expect(connections.map((c) => [c.client_id, c.name])).toEqual([["c-claude", null], ["c-other", null]]);
   });
 
-  it("answers an error, not an empty list, when Neon refuses the list", async () => {
+  it("answers an error, not an empty list, when Neon refuses the list, and reports why", async () => {
     mocks.oauth2.getConsents.mockResolvedValue({ data: null, error: { status: 404, message: "Not found" } });
     const res = await GET();
     expect(res.status).toBe(502);
+    expect(Sentry.captureException).toHaveBeenCalled();
+  });
+
+  it("reads a snake_case consent row too, rather than listing nothing", async () => {
+    mocks.oauth2.getConsents.mockResolvedValue({
+      data: [{ id: "k9", client_id: "c-claude", created_at: "2026-10-01T00:00:00Z" }], error: null,
+    });
+    const { connections } = await (await GET()).json();
+    expect(connections).toEqual([{ client_id: "c-claude", name: "Claude", created_at: "2026-10-01T00:00:00Z" }]);
   });
 });
 
@@ -125,6 +137,7 @@ describe("DELETE /api/mcp/connections", () => {
 
     expect(await res.json()).toEqual({ ok: true, still_listed: true });
     expect(mocks.sql.calls).toHaveLength(1);
+    expect(Sentry.captureMessage).toHaveBeenCalled();
   });
 
   it("deletes no consent when the refusal cannot be written", async () => {

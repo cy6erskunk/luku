@@ -8,6 +8,7 @@
  * reader's own connections. See lib/mcp/oauthConnections.js for why a
  * disconnect is a Luku-side revocation and not only a deleted consent.
  */
+import * as Sentry from "@sentry/nextjs";
 import { getAuth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
 import { oauthEnabled } from "@/lib/mcp/oauth";
@@ -29,9 +30,10 @@ export async function GET() {
 
   try {
     return Response.json({ connections: await listConnections(getAuth()) });
-  } catch {
+  } catch (e) {
     // A failed list must not look like an empty one: the panel would say
     // nothing is connected when it has no idea.
+    Sentry.captureException(e);
     return Response.json({ error: "Could not load sign-in connections" }, { status: 502 });
   }
 }
@@ -49,12 +51,18 @@ export async function DELETE(request) {
   let consents;
   try {
     consents = await listConsents(auth);
-  } catch {
+  } catch (e) {
+    Sentry.captureException(e);
     return Response.json({ error: "Could not reach sign-in" }, { status: 502 });
   }
 
   const result = await disconnectClient(auth, getDb(), user.id, clientId, consents);
   if (!result.found) return Response.json({ error: "Not found" }, { status: 404 });
+  // The reader is told only that the row stayed; why Neon kept it is the
+  // operator's to find.
+  if (result.consentsLeft > 0) {
+    Sentry.captureMessage(`deleteConsent failed for ${result.consentsLeft} consent(s)`, "warning");
+  }
   // The client is refused from here on whatever happened to the consent. The
   // reply says whether it is still listed, so the panel can say why it is
   // still there instead of looking like the button did nothing.
