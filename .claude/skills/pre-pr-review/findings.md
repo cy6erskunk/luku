@@ -517,3 +517,42 @@ the loader and a few states were measured again.
 Check: when content is sized by a hidden copy (or any stand-in), do both lay
 out in the same formatting context — display, margins, line boxes — and was
 every state measured again after the change, not just the one it was for?
+
+## F44 — A protection lifted before the step that justifies it, with no way back on failure
+PR (this branch, OAuth disconnect) · self-review (`/code-review`) · MCP / security · fixed · open
+What happened: the consent page deleted a client's revocation, then called
+`consent()`. If `consent()` failed, the revocation was already gone. The
+disconnected client's old refresh tokens then worked again, with no approval
+on record and so no row in the panel to disconnect it from.
+Missed because: "safe half-done" (§4) is asked of server writes in the
+Database section. This was two browser requests to two services, and no
+section asked it.
+Check: when a sequence across requests or services removes a protection and
+then performs the action that justifies removing it, what state does each
+step's failure leave? If the order cannot be reversed, is the protection
+put back on failure?
+
+## F45 — A revocation that depends on what the failure removes
+PR (this branch, OAuth disconnect) · self-review (`/code-review`) · MCP / security · fixed · open
+What happened: Disconnect wrote the Luku-side refusal only after Neon had
+listed the reader's consents, and only for a client that still had one. A
+Neon outage, or a client whose consent had gone while its tokens still
+worked, therefore could not be cut off: the button answered 502 or 404.
+Missed because: the precondition read as input validation ("only the
+reader's own clients"). The write was already scoped by the session's
+user, so the precondition guarded nothing, and it blocked the cases a
+revocation exists for.
+Check: for a revoke, disconnect or kill switch, list what it waits on
+(another service, a row that should exist). Does each of those fail in
+exactly the situations where the revocation matters most?
+
+## F46 — A load failure shown on a line that other actions clear
+PR (this branch, OAuth disconnect) · self-review (`/code-review`) · UI · fixed · open
+What happened: the panel showed a failed sign-in connection list on the
+shared `err` line, which every mint, revoke and disconnect clears. After
+that, a failed list and an empty one looked the same: nothing connected.
+Missed because: F5 and F3 ask where a failure is shown and what it says,
+not how long it stays.
+Check: does a failure that changes how the rest of the screen should be read
+stay visible as long as the screen it qualifies, or is it on a line the
+next action clears?
