@@ -61,7 +61,7 @@ const listWords = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name:
 
 beforeEach(() => {
   mocks.sql = fakeSql();
-  mocks.verify = vi.fn(async () => ({ ok: true, auth: { sub: "u-oauth", scopes: [] } }));
+  mocks.verify = vi.fn(async () => ({ ok: true, auth: { sub: "u-oauth", clientId: "c-claude", scopes: [] } }));
 });
 
 describe("with OAuth configured", () => {
@@ -83,9 +83,43 @@ describe("with OAuth configured", () => {
     const res = await POST(rpc(listWords, `Bearer ${ACCESS_TOKEN}`));
 
     expect(res.status).toBe(200);
+    // The revocation check, then the tool's own query.
+    expect(mocks.sql.calls).toHaveLength(2);
+    expect(mocks.sql.calls.map((c) => c.text).join("\n")).not.toContain("mcp_tokens");
+    expect(mocks.sql.calls[1].values).toContain("u-oauth");
+  });
+
+  it("checks the token's own user and client against the reader's revocations", async () => {
+    await POST(rpc(listWords, `Bearer ${ACCESS_TOKEN}`));
+
+    expect(mocks.sql.calls[0].text).toContain("mcp_oauth_revocations");
+    expect(mocks.sql.calls[0].values).toEqual(["u-oauth", "c-claude"]);
+  });
+
+  it("returns 401 and reaches no tool for a client the reader disconnected", async () => {
+    // Neon keeps refreshing a disconnected client's tokens, so this is the
+    // check that makes Disconnect hold.
+    mocks.sql = fakeSql([[{ "?column?": 1 }]]);
+    const res = await POST(rpc(listWords, `Bearer ${ACCESS_TOKEN}`));
+
+    expect(res.status).toBe(401);
     expect(mocks.sql.calls).toHaveLength(1);
-    expect(mocks.sql.calls[0].text).not.toContain("mcp_tokens");
-    expect(mocks.sql.calls[0].values).toContain("u-oauth");
+  });
+
+  it("returns 401 for a verified token that names no client, which no revocation could match", async () => {
+    mocks.verify.mockResolvedValueOnce({ ok: true, auth: { sub: "u-oauth", scopes: [] } });
+    const res = await POST(rpc(listWords, `Bearer ${ACCESS_TOKEN}`));
+
+    expect(res.status).toBe(401);
+    expect(mocks.sql.calls).toHaveLength(0);
+  });
+
+  it("reports a failed revocation lookup as an error, not as a bad token", async () => {
+    mocks.sql = fakeSql([new Error("connection refused")]);
+    const res = await POST(rpc(listWords, `Bearer ${ACCESS_TOKEN}`));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).error.message).toBe("Internal error");
   });
 
   it("returns 401 and reaches no tool when the verifier rejects the token", async () => {

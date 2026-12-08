@@ -536,15 +536,21 @@ migration can recover it.
   could not reach Neon Auth to check the token; it answers an error rather than
   a `401` so the client keeps its token. The cause is in Sentry.
 
-Revoking a token in the panel takes effect on the client's next call. An
-approved OAuth connection cannot be revoked yet: it is not listed in the panel
-(which says so when OAuth is on), and Luku accepts its access tokens on their
-signature alone, with no record on Luku's side to withdraw. Removing the
-connector from a client deletes only that client's copy. Per Neon's docs,
-access tokens last an hour and refresh tokens 30 days, rotating on use, so a
-client that keeps refreshing keeps its access: it can read your cards and
-rewrite their four writable fields, though never delete or reschedule them. If
-you may need to cut a client off, connect it with a panel token instead.
+Revoking a token in the panel takes effect on the client's next call, and so
+does disconnecting a client you approved by signing in. The panel lists those
+under **Connected by signing in**. Disconnect refuses that client in Luku at
+once and removes your approval from Neon Auth. The client's own copy, and its
+refresh token at Neon, may live on, but every token it gets from them is
+refused. Removing the connector in the client deletes only that client's copy:
+use Disconnect to cut it off.
+
+To connect a disconnected client again, add it again. You will see Luku's
+consent screen, and approving there undoes the disconnect. If the panel says a
+client is cut off but still listed, Neon kept the approval. Press Disconnect
+again; the client is refused either way.
+
+Disconnect needs the `mcp_oauth_revocations` table, so re-run `db/schema.sql`
+after updating. Until then, every call made with sign-in fails with `-32603`.
 
 ## Skipping the key screen while developing
 

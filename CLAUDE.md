@@ -66,6 +66,7 @@ app/
     ├── mcp/route.js            # MCP server (bearer-token authenticated, NOT a session)
     ├── mcp/metadata/route.js   # RFC 9728 metadata, served at /.well-known/oauth-protected-resource by a rewrite
     ├── mcp/tokens/route.js     # Mint / list / revoke MCP tokens (session authenticated)
+    ├── mcp/connections/route.js # List / disconnect OAuth clients, lift on re-approval (session authenticated)
     ├── auth/[...path]/route.js # Neon Auth catch-all
     └── telegram/
         ├── webhook/route.js    # Telegram updates (secret-token authenticated)
@@ -95,6 +96,7 @@ lib/                            # Server-only (except shared/); app/lib/ is the 
 │   ├── skills.js               # Serves skills/ as skill:// resources and SEP-2640 entries
 │   ├── authenticate.js         # The route's one auth step: header -> user_id, for either credential
 │   ├── oauth.js                # Neon Auth access tokens: verifier, challenge (off unless MCP_OAUTH_RESOURCE)
+│   ├── oauthConnections.js     # OAuth consents from Neon + Luku-side revocations
 │   └── tokens.js               # Bearer tokens: mint, resolve, revoke (hashed)
 └── telegram/
     ├── api.js                  # tgCall() and message helpers
@@ -217,7 +219,7 @@ what matters when changing it:
   `authenticate()` (`lib/mcp/authenticate.js`): "header → `user_id`". The
   `luku_mcp_` prefix routes a token to the hashed lookup and anything else to
   the verifier, so a panel token never waits on Neon and an access token never
-  touches the database. Neither `lib/mcp/protocol.js` nor `lib/mcp/tools.js`
+  touches `mcp_tokens` (its one read is the revocation check below). Neither `lib/mcp/protocol.js` nor `lib/mcp/tools.js`
   knows which credential it was; they take a `userId`.
 - **OAuth is opt-in per deployment, through `MCP_OAUTH_RESOURCE`.** It is the
   token's audience and must equal the MCP server URL set on the Neon branch
@@ -231,6 +233,20 @@ what matters when changing it:
   public URL onto `/api/mcp/metadata`. It builds the document from the verifier
   rather than using `@neon/oauth`'s handler, which matches on the request path
   and would see the rewritten one.
+- **An OAuth connection is revoked on Luku's side**, in
+  `mcp_oauth_revocations` (`lib/mcp/oauthConnections.js`). Neon Auth does
+  expose `oauth2.getConsents` / `deleteConsent`, and the panel uses them
+  through `/api/mcp/connections`, but deleting a consent leaves the client's
+  refresh tokens alive, and the provider's refresh grant checks nothing the
+  reader can withdraw. So `resolveAccessToken` refuses any verified token
+  whose `(sub, client_id)` has a row. That makes an access token cost one
+  database read, after the signature check. A token with no `client_id` is
+  refused because no revocation could match it. Disconnect writes the row
+  *before* deleting the consents, so a half-done disconnect still refuses the
+  client and leaves it listed for a retry. The row is lifted only by Luku's
+  consent page, which POSTs the client id just before `consent({ accept:
+  true })`. Deleting the consent is what makes a re-authorization reach that
+  page instead of being skipped. Don't drop either half.
 - Tokens are stored **hashed**, never expire, and are revoked. Only
   `left(token_hash, 8)` ever reaches the browser, so the panel can list and
   revoke without being handed a credential.

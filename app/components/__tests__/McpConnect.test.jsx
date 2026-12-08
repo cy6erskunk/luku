@@ -16,11 +16,15 @@ const TOKEN = "luku_mcp_ZXhhbXBsZXRva2VudmFsdWU";
 const jsonOk = (body) => ({ ok: true, json: () => Promise.resolve(body) });
 
 /** Routes fetch by method so GET/POST/DELETE can be driven independently. */
-function stubApi({ tokens = [], post, del, oauth = false } = {}) {
+function stubApi({ tokens = [], post, del, oauth = false, connections = [], connectionsGet, connectionsDel } = {}) {
   const calls = [];
   vi.stubGlobal("fetch", vi.fn((url, opts = {}) => {
     const method = opts.method ?? "GET";
     calls.push({ url, method, body: opts.body });
+    if (url.startsWith("/api/mcp/connections")) {
+      if (method === "DELETE") return Promise.resolve(connectionsDel ?? jsonOk({ ok: true, still_listed: false }));
+      return Promise.resolve(connectionsGet ?? jsonOk({ connections }));
+    }
     if (method === "POST") return Promise.resolve(post ?? jsonOk({ token: TOKEN, id: "abcdef12" }));
     if (method === "DELETE") return Promise.resolve(del ?? jsonOk({ ok: true }));
     return Promise.resolve(jsonOk({ tokens: typeof tokens === "function" ? tokens(calls.length) : tokens, oauth }));
@@ -298,32 +302,69 @@ describe("the connected list", () => {
 });
 
 describe("OAuth connections", () => {
-  const NOTE = /connected by signing in \(OAuth\) are not listed here/;
+  const CLAUDE = { client_id: "c-claude", name: "Claude", created_at: "2026-11-01T00:00:00Z" };
 
-  it("says OAuth connections are not listed, even when no token is", async () => {
-    // With nothing listed, an empty panel would otherwise read as "nothing is
-    // connected" while an approved OAuth client can still change cards.
-    stubApi({ tokens: [], oauth: true });
+  it("lists clients connected by signing in, beside panel tokens", async () => {
+    stubApi({ tokens: [{ id: "abcdef12", label: "Laptop", last_used_at: null }], oauth: true, connections: [CLAUDE] });
     setup();
 
-    expect(await screen.findByText(NOTE)).toBeTruthy();
-    expect(screen.queryByText("Connected clients")).toBeNull();
+    expect(await screen.findByText("Claude")).toBeTruthy();
+    expect(screen.getByText("Laptop")).toBeTruthy();
+    expect(screen.getByText("Connected by signing in")).toBeTruthy();
   });
 
-  it("says so beside a list of panel tokens too", async () => {
-    stubApi({ tokens: [{ id: "abcdef12", label: "Laptop", last_used_at: null }], oauth: true });
+  it("names a client by its id when it registered no name", async () => {
+    stubApi({ oauth: true, connections: [{ client_id: "c-anon", name: null, created_at: null }] });
+    setup();
+
+    expect(await screen.findByRole("button", { name: "Disconnect c-anon" })).toBeTruthy();
+  });
+
+  it("does not ask for sign-in connections on a deployment without OAuth", async () => {
+    const calls = stubApi({ tokens: [{ id: "abcdef12", label: "Laptop", last_used_at: null }], oauth: false });
     setup();
 
     expect(await screen.findByText("Laptop")).toBeTruthy();
-    expect(screen.getByText(NOTE)).toBeTruthy();
+    expect(calls.some((c) => c.url.startsWith("/api/mcp/connections"))).toBe(false);
+    expect(screen.queryByText("Connected by signing in")).toBeNull();
   });
 
-  it("says nothing about OAuth on a deployment without it", async () => {
-    stubApi({ tokens: [{ id: "abcdef12", label: "Laptop", last_used_at: null }], oauth: false });
+  it("says so when the sign-in connections could not be loaded, rather than showing none", async () => {
+    stubApi({ oauth: true, connectionsGet: { ok: false, status: 502, json: () => Promise.resolve({}) } });
     setup();
 
-    expect(await screen.findByText("Laptop")).toBeTruthy();
-    expect(screen.queryByText(NOTE)).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/sign-in connections \(502\)/);
+  });
+
+  it("disconnects by client id and drops the client from the list", async () => {
+    const calls = stubApi({ oauth: true, connections: [CLAUDE] });
+    setup();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Claude" }));
+
+    await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
+    const del = calls.find((c) => c.method === "DELETE");
+    expect(del.url).toBe("/api/mcp/connections?client_id=c-claude");
+  });
+
+  it("keeps a client whose approval Neon kept, and says its access is already gone", async () => {
+    stubApi({ oauth: true, connections: [CLAUDE], connectionsDel: jsonOk({ ok: true, still_listed: true }) });
+    setup();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Claude" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/cut off/);
+    expect(screen.getByText("Claude")).toBeTruthy();
+  });
+
+  it("reports a refused disconnect and keeps the client listed", async () => {
+    stubApi({ oauth: true, connections: [CLAUDE], connectionsDel: { ok: false, status: 502, json: () => Promise.resolve({}) } });
+    setup();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Claude" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Failed to disconnect/);
+    expect(screen.getByText("Claude")).toBeTruthy();
   });
 });
 

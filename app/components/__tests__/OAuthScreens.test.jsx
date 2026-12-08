@@ -39,8 +39,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.session = { data: null, isPending: false };
   mocks.publicClient.mockResolvedValue({ data: { client_name: "Claude" } });
+  mocks.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true }) }));
+  vi.stubGlobal("fetch", mocks.fetch);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("OAuthLogin", () => {
   it("explains itself instead of resuming anything when Neon did not send the reader", async () => {
@@ -197,6 +202,59 @@ describe("OAuthConsent", () => {
     fireEvent.click(await screen.findByRole("button", { name: label }));
 
     await waitFor(() => expect(mocks.consent).toHaveBeenCalledWith({ accept }));
+  });
+
+  it("lifts an earlier disconnect of this client before allowing it", async () => {
+    // Otherwise Luku would refuse the very token being approved, and the
+    // client would send the reader back here for ever.
+    at(SIGNED);
+    signedIn();
+    mocks.consent.mockResolvedValue({ data: { redirect: true, url: "/done" } });
+    render(<OAuthConsent />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    await waitFor(() => expect(mocks.consent).toHaveBeenCalled());
+    expect(mocks.fetch).toHaveBeenCalledWith("/api/mcp/connections", expect.objectContaining({ method: "POST" }));
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toEqual({ client_id: "https://claude.ai/client.json" });
+    expect(mocks.fetch.mock.invocationCallOrder[0]).toBeLessThan(mocks.consent.mock.invocationCallOrder[0]);
+  });
+
+  it("lifts nothing on Deny", async () => {
+    at(SIGNED);
+    signedIn();
+    mocks.consent.mockResolvedValue({ data: { redirect: true, url: "/done" } });
+    render(<OAuthConsent />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+
+    await waitFor(() => expect(mocks.consent).toHaveBeenCalledWith({ accept: false }));
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("allows on a deployment with OAuth off, which has nothing to lift", async () => {
+    at(SIGNED);
+    signedIn();
+    mocks.fetch.mockResolvedValue({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    mocks.consent.mockResolvedValue({ data: { redirect: true, url: "/done" } });
+    render(<OAuthConsent />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    await waitFor(() => expect(mocks.consent).toHaveBeenCalledWith({ accept: true }));
+  });
+
+  it("does not allow, and says so, when the earlier disconnect could not be lifted", async () => {
+    // Allowing anyway would hand the client a token Luku refuses.
+    at(SIGNED);
+    signedIn();
+    mocks.fetch.mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) });
+    render(<OAuthConsent />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/could not send your answer/i);
+    expect(mocks.consent).not.toHaveBeenCalled();
   });
 
   it("says so when the answer cannot be sent", async () => {

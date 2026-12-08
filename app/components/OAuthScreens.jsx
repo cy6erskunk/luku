@@ -210,6 +210,20 @@ export function OAuthConsent() {
   const answer = async (accept) => {
     setErr(""); setBusy(true);
     try {
+      // A client the reader disconnected earlier is still refused by Luku. If
+      // they now approve the same one again, that refusal has to go first, or
+      // the token they are approving would be refused and the client would
+      // send them back here forever. A 404 means this deployment has OAuth off
+      // and so has no refusals to lift.
+      const clientId = query.get("client_id");
+      if (accept && clientId) {
+        const res = await fetch("/api/mcp/connections", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ client_id: clientId }),
+        });
+        if (!res.ok && res.status !== 404) throw new Error(`Re-approval failed (${res.status})`);
+      }
       follow(await authClient.oauth2.consent({ accept }));
     } catch (e) {
       reportClientError("[oauth consent]", e);

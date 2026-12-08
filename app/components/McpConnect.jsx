@@ -11,6 +11,9 @@ import { useDialog } from "../hooks/useDialog.js";
  * panel says so rather than letting the reader assume they can come back for
  * it.
  *
+ * With OAuth on, it also lists the clients connected by signing in, from
+ * /api/mcp/connections, and disconnects them.
+ *
  * Failures are reported inside the dialog: the page's banner is a sibling of
  * this overlay, so it would sit outside the focus trap and inside the subtree
  * `aria-modal` declares inert. The one failure that cannot be reported here is
@@ -20,10 +23,13 @@ import { useDialog } from "../hooks/useDialog.js";
  */
 export default function McpConnect({ endpoint, onClose, onLost }) {
   const [tokens, setTokens] = useState(null);
-  // Whether the deployment also accepts OAuth sign-in. Those connections have
-  // no row to list or revoke here, so the panel says so instead of letting an
-  // empty list read as "nothing is connected".
+  // Whether the deployment also accepts OAuth sign-in, and so whether to ask
+  // for the connections made that way.
   const [oauthOn, setOauthOn] = useState(false);
+  // Clients connected by signing in, from Neon Auth's consent list. null until
+  // loaded (or when the load failed, which the error line says), so "none"
+  // is only ever said about a list that actually came back empty.
+  const [connections, setConnections] = useState(null);
   // The token on display, with the short id of its own row, so revoking that
   // row from the list below can stop showing a credential that is already dead.
   const [minted, setMinted] = useState(null);
@@ -55,7 +61,21 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
   useEffect(() => {
     let cancelled = false;
     load()
-      .then(({ tokens: list, oauth }) => { if (!cancelled) { setTokens(list); setOauthOn(oauth); } })
+      .then(({ tokens: list, oauth }) => {
+        if (cancelled) return;
+        setTokens(list);
+        setOauthOn(oauth);
+        if (!oauth) return;
+        // Asked only once the deployment says OAuth is on: the list comes from
+        // Neon Auth, and a deployment without OAuth has nothing to ask about.
+        return fetch("/api/mcp/connections")
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`Failed to load sign-in connections (${res.status})`);
+            const json = await res.json();
+            if (!cancelled) setConnections(json.connections ?? []);
+          })
+          .catch((e) => { if (!cancelled) setErr(e.message); });
+      })
       // An empty list and a failed load must not look alike: one offers
       // Connect, the other has no idea what is already connected.
       .catch((e) => { if (!cancelled) { setTokens([]); setErr(e.message); } })
@@ -104,6 +124,30 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
       // the token in it no longer opens anything, and leaving it on screen
       // invites copying a dead credential into a config file.
       setMinted((prev) => (prev && prev.id === id ? null : prev));
+    } catch (e) {
+      if (mountedRef.current) setErr(e.message);
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  // Disconnecting refuses the client at once, on its next call. The reply's
+  // `still_listed` means Neon kept the approval row although Luku already
+  // refuses the client. The row stays in the list so pressing again retries,
+  // and the line says the access itself is already gone.
+  const handleDisconnect = async (clientId) => {
+    setErr("");
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/mcp/connections?client_id=${encodeURIComponent(clientId)}`, { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`Failed to disconnect that client (${res.status})`);
+      if (!mountedRef.current) return;
+      if (json.still_listed) {
+        setErr("That client is cut off, but its approval could not be removed from the list. Press Disconnect again to retry.");
+      } else {
+        setConnections((prev) => (prev ?? []).filter((c) => c.client_id !== clientId));
+      }
     } catch (e) {
       if (mountedRef.current) setErr(e.message);
     } finally {
@@ -252,10 +296,29 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
             </div>
           )}
 
-          {oauthOn && (
-            <div style={{ fontSize: 11, color: "#6b645e", marginTop: 14, lineHeight: 1.6 }}>
-              Clients you connected by signing in (OAuth) are not listed here, and
-              cannot be revoked from this panel.
+          {oauthOn && connections !== null && connections.length > 0 && (
+            <div style={{ marginTop: 22, borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: 14 }}>
+              <div style={{ fontSize: 12, color: "#6b645e", marginBottom: 10 }}>Connected by signing in</div>
+              {connections.map((c) => (
+                <div key={c.client_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, color: "#c8c0b5", overflowWrap: "anywhere" }}>{c.name || c.client_id}</div>
+                    {c.created_at && (
+                      <div style={{ fontSize: 11, color: "#6b645e", marginTop: 2 }}>
+                        Approved {new Date(c.created_at).toLocaleDateString()}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => handleDisconnect(c.client_id)}
+                    disabled={busy}
+                    aria-label={`Disconnect ${c.name || c.client_id}`}
+                    style={{ ...Bg, padding: "5px 11px", fontSize: 12, opacity: busy ? 0.5 : 1 }}
+                  >
+                    Disconnect
+                  </button>
+                </div>
+              ))}
             </div>
           )}
         </div>

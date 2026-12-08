@@ -168,3 +168,19 @@ CREATE TABLE IF NOT EXISTS claude_usage (
 );
 
 CREATE INDEX IF NOT EXISTS claude_usage_user_time ON claude_usage (user_id, created_at);
+
+-- ── MCP OAuth revocations ────────────────────────────────────────────────────
+-- An OAuth connection to /api/mcp cannot be revoked at Neon in a way that
+-- holds: deleting the reader's consent leaves the client's refresh token
+-- alive, and the refresh grant never looks at consent, so the client keeps
+-- minting access tokens. Luku verifies those tokens itself, so it refuses
+-- them here instead: a row means "this user has cut this client off", and
+-- lib/mcp/oauth.js checks it on every call. Re-approving the same client on
+-- Luku's consent page deletes the row.
+
+CREATE TABLE IF NOT EXISTS mcp_oauth_revocations (
+  user_id    TEXT NOT NULL,                 -- from Neon Auth; the token's sub
+  client_id  TEXT NOT NULL,                 -- the token's client_id / azp
+  revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, client_id)
+);
