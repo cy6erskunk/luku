@@ -517,3 +517,40 @@ the loader and a few states were measured again.
 Check: when content is sized by a hidden copy (or any stand-in), do both lay
 out in the same formatting context — display, margins, line boxes — and was
 every state measured again after the change, not just the one it was for?
+
+## F44 — A value reaches the browser through a different serializer than its siblings
+PR (this branch, reverse cards) · self-review (`/code-review`) · API / database · fixed · open
+What happened: the word list nested each reverse card with
+`json_build_object`, so its timestamps arrived as Postgres JSON text
+(`…17.418769+00:00`) while the forward ones, returned as Dates by the driver,
+arrived as `…17.418Z`. ECMAScript only promises to parse three fractional
+digits; where a browser refuses more, every reverse card reads NaN — never
+due, and dropped from a pass as "moved on".
+Missed because: the query was checked against real Postgres, which showed the
+string, and Node parsed it, so it looked fine; nobody asked which runtime
+would parse it last.
+Check: does each new field reach the client in the same form as the existing
+fields of its type — timestamps as the driver's Dates, numbers as numbers —
+or, if it takes another path (JSON built in SQL, a string column), is it
+parsed only where the format is guaranteed? (Related: F38.)
+
+## F45 — A layout stand-in sized by a cap the change removed
+PR (this branch, reverse cards) · self-review (`/code-review`) · UI / layout · fixed · open
+What happened: the home screen's hidden sizers held the reverse count at the
+old per-session cap. The change made the count uncapped (every due card), so
+after a long break a three-digit count would wrap the tag and resize the
+section the sizers exist to keep still. The count is now shown as "99+".
+Missed because: the sizer comment named the cap, but the cap was removed in
+another file (`app/lib/reverse.js`).
+Check: when a change removes or raises a limit, grep for what was sized or
+validated against it — sizers, maxLength, column widths, comments naming it.
+
+## F46 — A best-effort write awaited on the reply's path
+PR (this branch, reverse cards) · self-review (`/code-review`) · API · fixed · open
+What happened: the review-log append, whose failure is deliberately ignored,
+was awaited before the grade's reply, adding a database round trip to every
+grade. `CLAUDE.md` already puts `claude_usage` in `after()` for this reason.
+Missed because: the write was correctly made non-fatal, which looked like
+enough; its latency was not considered.
+Check: a write whose failure the reply ignores — does the reply also not wait
+for it (`after()` on the web)?
