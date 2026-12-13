@@ -9,16 +9,18 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
   const [mode, setMode] = useState("due");
   const isRepeat = mode === "repeat";
   const isNewReview = mode === "new";
-  // Reverse practice (app/lib/reverse.js): English → Finnish, ungraded.
+  // Reverse practice (app/lib/reverse.js): English → Finnish, graded on the
+  // word's reverse card rather than its forward schedule.
   const isReverse = mode === "reverse";
+  const scheduleOf = (w) => scheduleIn(w, isReverse);
   // Each card's next_review_at as this pass first saw it, moved on only by
   // this pass's own grades. A grade is guarded on this rather than on the live
   // row, because a background refresh (useWords) may have brought in a
   // schedule set elsewhere since — and guarding on that would let the grade
   // through, counting the card twice.
   const shownScheduleRef = useRef(new Map());
-  const beginPass = (words) => {
-    shownScheduleRef.current = new Map(words.map((w) => [w.id, w.next_review_at]));
+  const beginPass = (words, of = (w) => w.next_review_at) => {
+    shownScheduleRef.current = new Map(words.map((w) => [w.id, of(w)]));
   };
 
   // Self-correct if the current queue entry refers to a word no longer in
@@ -39,7 +41,8 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
     // Not while a grade is out: a refresh can bring in the row that grade just
     // wrote, before its reply moves the snapshot, and dropping the card then
     // would make the reply's advance skip the next one too.
-    if (word && !(mode === "due" && !grading && movedOn(word, shownScheduleRef.current.get(id)))) return;
+    const graded = mode === "due" || mode === "reverse";
+    if (word && !(graded && !grading && movedOn(scheduleIn(word, mode === "reverse"), shownScheduleRef.current, id))) return;
     const adjust = queue.slice(0, revIdx).filter((qid) => qid === id).length;
     setQueue((q) => q.filter((qid) => qid !== id));
     if (adjust > 0) setRevIdx((i) => i - adjust);
@@ -63,6 +66,7 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
   };
 
   const startReverse = (words) => {
+    beginPass(words, (w) => scheduleIn(w, true));
     setMode("reverse");
     setQueue(words.map((w) => w.id));
     setRevIdx(0);
@@ -96,8 +100,8 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
       setShowAnswer(false);
       return false;
     }
-    // Neither pass writes a schedule; a miss just comes round again.
-    if (isRepeat || isReverse) {
+    // Repeat writes no schedule; a miss just comes round again.
+    if (isRepeat) {
       if (grade < 3) setQueue((q) => [...q, wordId]);
       setRevIdx((i) => i + 1);
       setShowAnswer(false);
@@ -117,10 +121,14 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
         // The schedule this tab showed. A card graded since — on the bot, in
         // another tab — no longer matches, and the server refuses rather than
         // grading it a second time from its new schedule.
+        // null for a reverse card is "never reviewed in reverse", which the
+        // server answers with an insert, so it is sent as is rather than
+        // replaced by the live row.
         body: JSON.stringify({
           wordId: word.id,
           grade,
-          expectedNextReviewAt: shownScheduleRef.current.get(word.id) ?? word.next_review_at,
+          ...(isReverse && { direction: "reverse" }),
+          expectedNextReviewAt: shownScheduleRef.current.has(word.id) ? shownScheduleRef.current.get(word.id) : scheduleOf(word),
         }),
       });
       if (r.status === 409) {
@@ -141,7 +149,8 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
       if (updated) {
         applySchedule(updated);
         // A card failed here comes back in this pass, guarded on its new schedule.
-        if (updated.next_review_at) shownScheduleRef.current.set(wordId, updated.next_review_at);
+        const next = isReverse ? updated.reverse?.next_review_at : updated.next_review_at;
+        if (next) shownScheduleRef.current.set(wordId, next);
       }
       if (grade < 3 && !isNewReview) setQueue((q) => [...q, wordId]);
       setRevIdx((i) => i + 1);
@@ -193,9 +202,19 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
   };
 }
 
-// Whether a word's schedule is no longer the one a pass first showed. Compared
+// The schedule a pass grades: the forward one on the row, or the reverse
+// card's — null for a word never reviewed in reverse.
+function scheduleIn(w, reverse) {
+  return reverse ? (w.reverse?.next_review_at ?? null) : w.next_review_at;
+}
+
+// Whether a card's schedule is no longer the one a pass first showed. Compared
 // as instants: the row and the snapshot may spell the same time differently.
-function movedOn(word, shown) {
-  if (shown == null) return false;
-  return new Date(word.next_review_at).getTime() !== new Date(shown).getTime();
+// A card the pass never snapshotted has not moved on; one it snapshotted as
+// null (a reverse card not yet reviewed) has, once it has any schedule.
+function movedOn(current, shownSchedules, id) {
+  if (!shownSchedules.has(id)) return false;
+  const shown = shownSchedules.get(id);
+  if (shown == null || current == null) return (shown ?? null) !== (current ?? null);
+  return new Date(current).getTime() !== new Date(shown).getTime();
 }

@@ -4,7 +4,7 @@ import { Bp, Bg } from "../lib/styles.js";
 import { plural } from "../../lib/shared/plural.js";
 import ReverseButton from "./ReverseButton.jsx";
 import Spinner from "./Spinner.jsx";
-import { REVERSE_MIN_REVIEW_COUNT, REVERSE_SESSION_SIZE } from "../lib/reverse.js";
+import { REVERSE_MIN_REVIEW_COUNT } from "../lib/reverse.js";
 
 const HORIZONTAL = 4 / 3;
 const VERTICAL = 3 / 4;
@@ -32,14 +32,14 @@ const nudgeButton = {
 const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 8, fontFamily: "monospace" };
 
 // Stand-ins for the tallest each review state gets, with counts wide enough
-// that the real ones wrap no further than these do. The reverse count is
-// capped at a session's size (page.jsx), and a wider stand-in would wrap the
-// alpha tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
+// that the real ones wrap no further than these do. The reverse count is due
+// cards plus a few new ones, rarely past two digits, and a wider stand-in
+// would wrap the beta tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
 // needs none of its own: it only ever replaces the reverse button, which is
 // taller at every width (the button wraps to more rows than the line does).
 const SIZERS = [
-  { dueCount: 888, repeatCount: 0, reverseCount: REVERSE_SESSION_SIZE },
-  { dueCount: 0, repeatCount: 888, reverseCount: REVERSE_SESSION_SIZE },
+  { dueCount: 888, repeatCount: 0, reverseCount: 88 },
+  { dueCount: 0, repeatCount: 888, reverseCount: 88 },
 ];
 
 function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {
@@ -77,7 +77,7 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
   </>);
 }
 
-export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, onStartReverse }) {
+export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseUnlocked = false, onStartReverse }) {
   const [dragOver, setDragOver] = useState(false);
   // dragenter/dragleave fire for every child crossed, and Safari reports no
   // relatedTarget on dragleave, so the highlight follows a count of entries.
@@ -210,7 +210,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
                   dueCount={dueWords.length} onStartReview={onStartReview}
                   repeatCount={repeatWords.length} onStartRepeat={onStartRepeat}
                   reverseCount={showReverse ? reverseCount : 0} onStartReverse={onStartReverse}
-                  reverseLocked={reverseCount === 0 && !!onStartReverse}
+                  reverseLocked={!reverseUnlocked && !!onStartReverse}
                 />
               ) : (<>
                 <div style={sectionLabel}>Review</div>

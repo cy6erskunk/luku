@@ -168,3 +168,60 @@ CREATE TABLE IF NOT EXISTS claude_usage (
 );
 
 CREATE INDEX IF NOT EXISTS claude_usage_user_time ON claude_usage (user_id, created_at);
+
+-- ── Reverse cards ────────────────────────────────────────────────────────────
+-- A word's forward schedule (Finnish → English) still lives on the words row.
+-- Every other way of practising the same word is a row here, with a schedule
+-- of its own — Anki's note/card split, begun with the one extra direction the
+-- app has. Recalling a word is a harder skill than recognising it, so the two
+-- must not push one schedule around between them.
+--
+-- A row is created by the card's first graded review, not when the word
+-- becomes eligible: that insert is the whole write, so there is no
+-- "created but not graded" state for a transaction-less driver to leave
+-- behind, and ON CONFLICT is what stops two first reviews both counting.
+-- created_at is therefore the date of the first review, which is what the
+-- daily cap on new reverse cards counts.
+--
+-- user_id is copied from the words row the insert selects from, so every
+-- query can be scoped by user without a join. The CHECK lists the directions
+-- the code knows about; widening it is part of adding one.
+--
+-- Additive only: run before the deploy that uses it, and an older deploy
+-- simply never reads it.
+CREATE TABLE IF NOT EXISTS cards (
+  word_id        INT  NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+  direction      TEXT NOT NULL CHECK (direction IN ('reverse')),
+  user_id        TEXT NOT NULL,
+  ease_factor    FLOAT NOT NULL DEFAULT 2.5,
+  interval_days  INT   NOT NULL DEFAULT 0,
+  review_count   INT   NOT NULL DEFAULT 0,
+  lapses         INT   NOT NULL DEFAULT 0,
+  next_review_at TIMESTAMPTZ NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (word_id, direction)
+);
+CREATE INDEX IF NOT EXISTS cards_user_due ON cards (user_id, direction, next_review_at);
+
+-- ── Review log ───────────────────────────────────────────────────────────────
+-- One row per graded review, either direction, from either surface. Written
+-- after the schedule update has landed, and a failure to write it never fails
+-- the grade — the schedule is the record that matters; this is the history
+-- the schedule overwrites. Kept from here on so that a later question (a
+-- lapse count, a different algorithm) can be answered from history rather
+-- than counted only from the day its column was added, as `lapses` had to be.
+--
+-- The *_before columns are the schedule the grade was computed from; NULL
+-- means the first review of a reverse card, which had no schedule yet.
+CREATE TABLE IF NOT EXISTS review_log (
+  id                  BIGSERIAL PRIMARY KEY,
+  user_id             TEXT NOT NULL,
+  word_id             INT  NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+  direction           TEXT NOT NULL,
+  grade               SMALLINT NOT NULL,
+  reviewed_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ease_before         FLOAT,
+  interval_before     INT,
+  review_count_before INT
+);
+CREATE INDEX IF NOT EXISTS review_log_user ON review_log (user_id, reviewed_at);

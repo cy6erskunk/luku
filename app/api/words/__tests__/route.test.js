@@ -60,7 +60,32 @@ describe("GET /api/words", () => {
     await GET();
 
     expect(mocks.sql.calls[0].values).toEqual(["u1"]);
-    expect(mocks.sql.calls[0].text).toContain("ORDER BY next_review_at ASC");
+    expect(mocks.sql.calls[0].text).toContain("ORDER BY w.next_review_at ASC");
+  });
+
+  it("nests each word's reverse card, scoped to the same user and direction", async () => {
+    mocks.sql = fakeSql([[]]);
+    await GET();
+
+    const { text } = mocks.sql.calls[0];
+    expect(text).toMatch(/LEFT JOIN cards c ON c\.word_id = w\.id AND c\.user_id = w\.user_id AND c\.direction = 'reverse'/);
+    expect(text).toContain("AS reverse");
+  });
+
+  it("still serves the list when the database has no cards table yet", async () => {
+    const missing = Object.assign(new Error('relation "cards" does not exist'), { code: "42P01" });
+    mocks.sql = fakeSql([missing, [WORD]]);
+    const res = await GET();
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).words).toEqual([WORD]);
+    expect(mocks.sql.calls[1].text).not.toContain("cards");
+  });
+
+  it("does not hide any other failure behind that fallback", async () => {
+    mocks.sql = fakeSql([Object.assign(new Error("boom"), { code: "57P01" })]);
+    await expect(GET()).rejects.toThrow("boom");
+    expect(mocks.sql.calls).toHaveLength(1);
   });
 });
 

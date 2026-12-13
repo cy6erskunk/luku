@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { getAuth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
 import { isValidWordId } from "@/lib/reviews";
@@ -11,9 +12,34 @@ export async function GET() {
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   const sql = getDb();
-  const words = await sql`
-    SELECT * FROM words WHERE user_id = ${user.id} ORDER BY next_review_at ASC
-  `;
+  // Each word carries its reverse card's schedule under `reverse`, or null
+  // when it has never been reviewed in reverse (db/schema.sql, cards). Nested
+  // so the forward fields keep the names every reader of this list uses.
+  let words;
+  try {
+    words = await sql`
+      SELECT w.*,
+        CASE WHEN c.word_id IS NULL THEN NULL ELSE json_build_object(
+          'ease_factor', c.ease_factor, 'interval_days', c.interval_days,
+          'review_count', c.review_count, 'lapses', c.lapses,
+          'next_review_at', c.next_review_at, 'created_at', c.created_at
+        ) END AS reverse
+      FROM words w
+      LEFT JOIN cards c ON c.word_id = w.id AND c.user_id = w.user_id AND c.direction = 'reverse'
+      WHERE w.user_id = ${user.id}
+      ORDER BY w.next_review_at ASC
+    `;
+  } catch (e) {
+    // 42P01, undefined_table: a deployment whose database has not had
+    // db/schema.sql re-run since cards arrived. The list is the whole app, so
+    // it is served without reverse schedules rather than not at all; reverse
+    // grades fail until the schema is run, and Sentry says why.
+    if (e?.code !== "42P01") throw e;
+    Sentry.captureException(e);
+    words = await sql`
+      SELECT * FROM words WHERE user_id = ${user.id} ORDER BY next_review_at ASC
+    `;
+  }
   return Response.json({ words });
 }
 

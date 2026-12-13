@@ -24,9 +24,17 @@ describe("ScanStage", () => {
     const { rerender } = render(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={0} onStartReverse={vi.fn()} />);
     expect(screen.getByText(/Reverse practice .* unlocks once a word has passed 2 reviews in a row/)).toBeTruthy();
 
-    rerender(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={3} onStartReverse={vi.fn()} />);
+    rerender(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={3} reverseUnlocked onStartReverse={vi.fn()} />);
     expect(screen.queryByText(/unlocks once/)).toBeNull();
     expect(screen.getByRole("button", { name: /Reverse practice/ })).toBeTruthy();
+  });
+
+  it("says nothing about unlocking once reverse practice has started, even with nothing to practise now", () => {
+    // All reverse cards scheduled for later and today's new ones used up:
+    // the count is 0, but the feature is not locked.
+    render(<ScanStage image={image()} dueWords={words(2)} repeatWords={[]} reverseCount={0} reverseUnlocked onStartReverse={vi.fn()} />);
+    expect(screen.queryByText(/unlocks once/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reverse practice/ })).toBeNull();
   });
 
   it("says the word list is loading rather than offering no review at all", () => {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { reportClientError } from "../lib/report.js";
-import { pickSchedule } from "../../lib/shared/schedule.js";
+import { pickCardSchedule, pickSchedule } from "../../lib/shared/schedule.js";
 
 /**
  * The least time between two background refreshes. Switching tabs back and
@@ -120,7 +120,13 @@ export function useWords(userId) {
     });
     if (!r.ok) throw new Error(`Failed to save word (${r.status})`);
     const { word: saved } = await r.json();
-    if (saved) setDbWords((prev) => { const without = prev.filter((w) => w.id !== saved.id); return [...without, saved]; });
+    // The insert's reply is the words row alone, so a re-added word keeps
+    // the reverse schedule the list already holds for it.
+    if (saved) setDbWords((prev) => {
+      const old = prev.find((w) => w.id === saved.id);
+      const without = prev.filter((w) => w.id !== saved.id);
+      return [...without, old && "reverse" in old ? { ...saved, reverse: old.reverse } : saved];
+    });
     return saved;
   };
 
@@ -132,6 +138,13 @@ export function useWords(userId) {
    * meantime. A column the reply lacks keeps its local value.
    */
   const applySchedule = (reply) => {
+    // A reverse grade answers { id, reverse: {...} }, and touches nothing
+    // outside the nested card.
+    if (reply.reverse) {
+      const card = pickCardSchedule(reply.reverse);
+      setDbWords((prev) => prev.map((w) => w.id === reply.id ? { ...w, reverse: { ...w.reverse, ...card } } : w));
+      return;
+    }
     const { id, ...schedule } = pickSchedule(reply);
     setDbWords((prev) => prev.map((w) => w.id === id ? { ...w, ...schedule } : w));
   };
