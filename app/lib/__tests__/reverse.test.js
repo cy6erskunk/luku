@@ -117,7 +117,7 @@ describe("pickReversePass", () => {
 
   it("shuffles the due cards", () => {
     const due = many(5, { reverse: card(at(-HOUR)) });
-    // A random() of 0 swaps each element with the first, reversing nothing in place.
+    // A random() of 0 swaps each element with the first: a fixed, non-identity order.
     const pass = pickReversePass(due, { now: NOW, random: () => 0 });
     expect(pass.map((w) => w.id)).not.toEqual([1, 2, 3, 4, 5]);
   });
