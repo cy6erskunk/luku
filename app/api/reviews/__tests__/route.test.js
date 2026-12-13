@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeSql } from "@/lib/__tests__/helpers/fakeSql.js";
 
-const mocks = vi.hoisted(() => ({ session: null, sql: null }));
+const mocks = vi.hoisted(() => ({ session: null, sql: null, afterTasks: [] }));
+
+// after() needs a live request scope; collecting the callbacks lets a test
+// run them, and shows that the reply did not wait for them.
+vi.mock("next/server", () => ({ after: (fn) => mocks.afterTasks.push(fn) }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
 vi.mock("@/lib/auth/server", () => ({
   getAuth: () => ({ getSession: () => Promise.resolve({ data: mocks.session }) }),
@@ -28,6 +33,7 @@ describe("POST /api/reviews", () => {
   beforeEach(() => {
     mocks.session = { user: { id: "u1" } };
     mocks.sql = fakeSql();
+    mocks.afterTasks.length = 0;
   });
 
   it("returns 401 when signed out", async () => {
@@ -145,6 +151,25 @@ describe("POST /api/reviews", () => {
         review_count: row.review_count, lapses: row.lapses, created_at: row.created_at,
       },
     }));
+
+    it("requires the guard, null or a timestamp, before any query", async () => {
+      for (const expectedNextReviewAt of [undefined, "soon", 12345]) {
+        mocks.sql = fakeSql();
+        const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt }));
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe("Invalid expectedNextReviewAt");
+        expect(mocks.sql.calls).toHaveLength(0);
+      }
+    });
+
+    it("answers before the review log is written, and writes it afterwards", async () => {
+      mocks.sql = fakeSql([[REV], []]);
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt: null }));
+      expect(res.status).toBe(200);
+      expect(mocks.sql.calls).toHaveLength(1);
+      await Promise.all(mocks.afterTasks.splice(0).map((fn) => fn()));
+      expect(mocks.sql.calls[1].text).toMatch(/^INSERT INTO review_log/);
+    });
 
     it("rejects an unknown direction before any query", async () => {
       const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "sideways" }));

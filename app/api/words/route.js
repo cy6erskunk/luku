@@ -17,18 +17,25 @@ export async function GET() {
   // so the forward fields keep the names every reader of this list uses.
   let words;
   try {
-    words = await sql`
+    // Selected flat and nested here rather than with json_build_object: JSON
+    // spells timestamps with microseconds and an offset, which a browser's
+    // Date need not parse, while the driver hands these back as Dates like
+    // the forward ones.
+    const rows = await sql`
       SELECT w.*,
-        CASE WHEN c.word_id IS NULL THEN NULL ELSE json_build_object(
-          'ease_factor', c.ease_factor, 'interval_days', c.interval_days,
-          'review_count', c.review_count, 'lapses', c.lapses,
-          'next_review_at', c.next_review_at, 'created_at', c.created_at
-        ) END AS reverse
+        c.word_id        AS reverse_word_id,
+        c.ease_factor    AS reverse_ease_factor,
+        c.interval_days  AS reverse_interval_days,
+        c.review_count   AS reverse_review_count,
+        c.lapses         AS reverse_lapses,
+        c.next_review_at AS reverse_next_review_at,
+        c.created_at     AS reverse_created_at
       FROM words w
       LEFT JOIN cards c ON c.word_id = w.id AND c.user_id = w.user_id AND c.direction = 'reverse'
       WHERE w.user_id = ${user.id}
       ORDER BY w.next_review_at ASC
     `;
+    words = rows.map(nestReverse);
   } catch (e) {
     // 42P01, undefined_table: a deployment whose database has not had
     // db/schema.sql re-run since cards arrived. The list is the whole app, so
@@ -41,6 +48,20 @@ export async function GET() {
     `;
   }
   return Response.json({ words });
+}
+
+const REVERSE_PREFIX = "reverse_";
+
+function nestReverse(row) {
+  const word = {};
+  const card = {};
+  for (const [key, value] of Object.entries(row)) {
+    if (key.startsWith(REVERSE_PREFIX)) card[key.slice(REVERSE_PREFIX.length)] = value;
+    else word[key] = value;
+  }
+  const { word_id, ...schedule } = card;
+  word.reverse = word_id == null ? null : schedule;
+  return word;
 }
 
 export async function DELETE(request) {

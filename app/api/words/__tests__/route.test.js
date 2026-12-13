@@ -52,7 +52,8 @@ describe("GET /api/words", () => {
     const res = await GET();
 
     expect(res.status).toBe(200);
-    expect((await res.json()).words).toEqual([WORD]);
+    // A row with no card columns at all reads as a word with no reverse card.
+    expect((await res.json()).words).toEqual([{ ...WORD, reverse: null }]);
   });
 
   it("scopes the list to the signed-in user and orders it by when it is next due", async () => {
@@ -69,7 +70,31 @@ describe("GET /api/words", () => {
 
     const { text } = mocks.sql.calls[0];
     expect(text).toMatch(/LEFT JOIN cards c ON c\.word_id = w\.id AND c\.user_id = w\.user_id AND c\.direction = 'reverse'/);
-    expect(text).toContain("AS reverse");
+    expect(text).toContain("c.next_review_at AS reverse_next_review_at");
+  });
+
+  it("nests the card's columns under reverse, and gives null to a word without one", async () => {
+    // Dates, as the driver returns them, so they reach the browser in the
+    // same millisecond form as the forward schedule.
+    const NEXT = new Date("2026-12-20T06:00:00.123Z");
+    const CREATED = new Date("2026-12-01T06:00:00.000Z");
+    const withCard = {
+      ...WORD, reverse_word_id: WORD.id, reverse_ease_factor: 2.6, reverse_interval_days: 6,
+      reverse_review_count: 2, reverse_lapses: 1, reverse_next_review_at: NEXT, reverse_created_at: CREATED,
+    };
+    const without = {
+      ...WORD, id: 99, reverse_word_id: null, reverse_ease_factor: null, reverse_interval_days: null,
+      reverse_review_count: null, reverse_lapses: null, reverse_next_review_at: null, reverse_created_at: null,
+    };
+    mocks.sql = fakeSql([[withCard, without]]);
+    const { words } = await (await GET()).json();
+
+    expect(words[0]).toEqual(JSON.parse(JSON.stringify({
+      ...WORD,
+      reverse: { ease_factor: 2.6, interval_days: 6, review_count: 2, lapses: 1, next_review_at: NEXT, created_at: CREATED },
+    })));
+    expect(words[0].reverse.next_review_at).toBe("2026-12-20T06:00:00.123Z");
+    expect(words[1]).toEqual({ ...WORD, id: 99, reverse: null });
   });
 
   it("still serves the list when the database has no cards table yet", async () => {

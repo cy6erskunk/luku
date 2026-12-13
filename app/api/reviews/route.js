@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { getAuth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
@@ -14,19 +15,23 @@ export async function POST(request) {
   if (!isValidGrade(grade)) return Response.json({ error: "Invalid grade" }, { status: 400 });
   if (!DIRECTIONS.includes(direction)) return Response.json({ error: "Invalid direction" }, { status: 400 });
   const reverse = direction === "reverse";
-  // The schedule the tab was looking at when the reader answered. Optional, so
-  // a tab loaded before this field existed still grades as it used to. null
-  // is a reverse card the tab saw no schedule for, i.e. its first review; a
-  // forward card always has one.
-  if (expectedNextReviewAt !== undefined && !(reverse && expectedNextReviewAt === null) && !isTimestamp(expectedNextReviewAt)) {
-    return Response.json({ error: "Invalid expectedNextReviewAt" }, { status: 400 });
-  }
+  // The schedule the tab was looking at when the reader answered. Optional
+  // for a forward grade, so a tab loaded before this field existed still
+  // grades as it used to. Required for a reverse one, which no such tab can
+  // send: null there is a card the tab saw no schedule for, i.e. its first
+  // review, and without the field a refused first review could not be told
+  // from a missing word.
+  const guardOk = reverse
+    ? expectedNextReviewAt === null || isTimestamp(expectedNextReviewAt)
+    : expectedNextReviewAt === undefined || isTimestamp(expectedNextReviewAt);
+  if (!guardOk) return Response.json({ error: "Invalid expectedNextReviewAt" }, { status: 400 });
 
   const sql = getDb();
   const updated = await gradeWord(sql, user.id, wordId, grade, {
     direction,
     expectedNextReviewAt,
     onLogError: (e) => Sentry.captureException(e),
+    defer: (task) => after(task),
   });
   if (!updated) {
     // gradeWord answers null both for a card that is gone and for one whose

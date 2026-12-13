@@ -32,14 +32,14 @@ const nudgeButton = {
 const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 8, fontFamily: "monospace" };
 
 // Stand-ins for the tallest each review state gets, with counts wide enough
-// that the real ones wrap no further than these do. The reverse count is due
-// cards plus a few new ones, rarely past two digits, and a wider stand-in
+// that the real ones wrap no further than these do. The reverse count shows
+// "99+" past 99 (ReverseButton), which 100 stands in for; a wider stand-in
 // would wrap the beta tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
 // needs none of its own: it only ever replaces the reverse button, which is
 // taller at every width (the button wraps to more rows than the line does).
 const SIZERS = [
-  { dueCount: 888, repeatCount: 0, reverseCount: 88 },
-  { dueCount: 0, repeatCount: 888, reverseCount: 88 },
+  { dueCount: 888, repeatCount: 0, reverseCount: 100 },
+  { dueCount: 0, repeatCount: 888, reverseCount: 100 },
 ];
 
 function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {

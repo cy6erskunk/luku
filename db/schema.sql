@@ -213,6 +213,9 @@ CREATE INDEX IF NOT EXISTS cards_user_due ON cards (user_id, direction, next_rev
 --
 -- The *_before columns are the schedule the grade was computed from; NULL
 -- means the first review of a reverse card, which had no schedule yet.
+--
+-- Deleting a word deletes its history with it (ON DELETE CASCADE): a deleted
+-- word is the reader's data gone, not an orphan worth keeping.
 CREATE TABLE IF NOT EXISTS review_log (
   id                  BIGSERIAL PRIMARY KEY,
   user_id             TEXT NOT NULL,

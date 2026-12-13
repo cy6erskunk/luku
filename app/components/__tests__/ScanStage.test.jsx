@@ -37,6 +37,11 @@ describe("ScanStage", () => {
     expect(screen.queryByRole("button", { name: /Reverse practice/ })).toBeNull();
   });
 
+  it("caps the reverse count it shows, so a long break cannot widen the button", () => {
+    render(<ScanStage image={image()} dueWords={[]} repeatWords={[]} reverseCount={140} reverseUnlocked onStartReverse={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /English → Finnish \(99\+\)/ })).toBeTruthy();
+  });
+
   it("says the word list is loading rather than offering no review at all", () => {
     render(<ScanStage image={image()} loadingWords dueWords={[]} repeatWords={[]} />);
 

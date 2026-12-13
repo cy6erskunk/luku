@@ -17,7 +17,9 @@ export default function ReverseButton({ count, onClick, label = "Reverse practic
       onClick={onClick}
       style={{ ...Bg, padding: "9px 20px", fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap", ...style }}
     >
-      <span>{label}: English → Finnish ({count}) →</span>
+      {/* Due reverse cards have no cap, so a long break could stand the
+          count at three digits and wrap the tag at phone width. */}
+      <span>{label}: English → Finnish ({count > 99 ? "99+" : count}) →</span>
       <BetaTag />
     </button>
   );

@@ -175,7 +175,10 @@ them push each other around.
   cap on new reverse cards counts it.
 - **Unlocking is a one-way door.** A word needs forward `review_count >= 2` to
   get its first reverse review; once its card exists, a forward lapse does not
-  take it away.
+  take it away. That rule and the daily cap are the browser's
+  (`app/lib/reverse.js`); the server creates a card for any word of the
+  reader's. A stale tab can at worst start one card early or a few over the
+  cap, which is not worth a second count in the insert.
 - **The browser sees it nested** as `w.reverse` (null for none), from a
   `LEFT JOIN` in `GET /api/words`, and a reverse grade answers
   `{ id, reverse: {…} }` through `pickCardSchedule`. The forward fields keep
@@ -187,9 +190,10 @@ them push each other around.
   cards means adding the direction to it, or a forward signature could grade a
   reverse card.
 - **`review_log`** gets one row per landed grade, either direction, from both
-  surfaces (`gradeWord` writes it). A failed append is reported, not raised:
-  the schedule is written by then, and failing the request would only send the
-  retry into the guard. It exists so the next question about history — a lapse
+  surfaces (`gradeWord` writes it; the web route defers it to `after()`). A
+  failed append goes to Sentry, not to the caller: the schedule is written by
+  then, and failing the request would only send the retry into the guard.
+  Deleting a word deletes its rows. It exists so the next question about history — a lapse
   count, another algorithm — is not counted only from its own migration, as
   `lapses` had to be.
 
