@@ -3,7 +3,7 @@ import { Bp, Bg } from "../lib/styles.js";
 import { plural } from "../../lib/shared/plural.js";
 import { wordForms } from "../lib/utils.js";
 import ExamplePicker from "./ExamplePicker.jsx";
-import ReverseButton, { BetaTag } from "./ReverseButton.jsx";
+import ReverseButton, { BetaTag, NotGradedTag } from "./ReverseButton.jsx";
 
 const POS_CLR = { verb: "#7a9e7e", noun: "#9e8a7a", adjective: "#7a8a9e", adverb: "#9e7a9e" };
 const EXAMPLE_STYLE = { fontSize: 13, color: "#6b645e", fontStyle: "italic" };
@@ -80,8 +80,8 @@ export default function ReviewStage({
   queue, revIdx, showAnswer, setShowAnswer, grading,
   dbWords, loadingWords,
   onGrade, onScanAnother, onRemoveNew, onKeepNew, onAgainNew,
-  isRepeat, isNewReview, isReverse,
-  reverseCount, onStartReverse,
+  isRepeat, isNewReview, isReverse, isReversePractice = false,
+  reverseCount, reverseGraded = true, onStartReverse,
   repeatWords, onStartRepeat,
   dueWords, onStartReview,
   preexistingNewIds,
@@ -185,7 +185,7 @@ export default function ReviewStage({
             {isNewReview ? "New words triaged" : "Session complete"}
           </h2>
           <p style={{ color: "#6b645e", marginBottom: 24 }}>
-            {isNewReview ? "Went through " : "Reviewed "}
+            {isNewReview ? "Went through " : isReversePractice ? "Practised " : "Reviewed "}
             <strong style={{ color: "#4a7c9e" }}>{queue.length}</strong> {plural(queue.length, "card", "cards")}.
           </p>
           {isNewReview && dueRemaining > 0 && onStartReview && (
@@ -194,7 +194,7 @@ export default function ReviewStage({
             </button>
           )}
           {isReverse && reverseCount > 0 && onStartReverse && (
-            <ReverseButton count={reverseCount} onClick={onStartReverse} label="Keep going" style={{ width: "100%", marginBottom: 10 }} />
+            <ReverseButton count={reverseCount} onClick={onStartReverse} graded={reverseGraded} label={reverseGraded ? "Keep going" : "Another session"} style={{ width: "100%", marginBottom: 10 }} />
           )}
           <button onClick={onScanAnother} style={{ ...(isNewReview && dueRemaining > 0 ? Bg : Bp), width: "100%", marginBottom: 10 }}>📸 Scan Another Page</button>
         </div>
@@ -220,7 +220,7 @@ export default function ReviewStage({
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ fontSize: 16, fontWeight: 400 }}>{heading}</div>
-          {isReverse && <BetaTag />}
+          {isReverse && (isReversePractice ? <NotGradedTag /> : <BetaTag />)}
           {isRepeat && <div style={{ fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: "#6a9ebe", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.25)", borderRadius: 10, padding: "2px 7px", fontFamily: "monospace" }}>no schedule update</div>}
           {/* Not a gate: the word was written to the database the moment it
               was added, and this pass is only an offer to undo. The bucket
@@ -232,7 +232,7 @@ export default function ReviewStage({
         <div style={{ fontSize: 12, color: "#555" }}>{revIdx + 1} / {queue.length}</div>
       </div>
       <div style={{ height: 3, background: "rgba(255,255,255,0.06)", borderRadius: 2, marginBottom: 24, overflow: "hidden" }}>
-        <div style={{ height: "100%", width: `${(revIdx / queue.length) * 100}%`, background: isRepeat || isNewReview ? "rgba(74,124,158,0.5)" : "#4a7c9e", transition: "width 0.3s" }} />
+        <div style={{ height: "100%", width: `${(revIdx / queue.length) * 100}%`, background: isRepeat || isNewReview || isReversePractice ? "rgba(74,124,158,0.5)" : "#4a7c9e", transition: "width 0.3s" }} />
       </div>
       <div style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 18, padding: "32px 24px", textAlign: "center", marginBottom: 18, minHeight: 180, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
         {isReverse ? <ReverseCard w={w} forms={forms} showAnswer={showAnswer} revealed={revealedIn?.queue === queue && revealedIn.id === w.id} onReveal={() => setRevealedIn({ queue, id: w.id })} /> : <>
@@ -321,6 +321,13 @@ export default function ReviewStage({
       </div>
       {!showAnswer
         ? <button onClick={() => setShowAnswer(true)} style={{ ...Bp, width: "100%" }}>Show answer</button>
+        : isReversePractice
+        ? (
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => onGrade(1)} style={{ ...Bg, flex: 1, borderColor: "rgba(180,80,80,0.4)", color: "#c48a8a", fontSize: 13 }}>Again</button>
+            <button onClick={() => onGrade(5)} style={{ ...Bp, flex: 1, fontSize: 13 }}>Got it</button>
+          </div>
+        )
         : isNewReview
         ? (() => {
           const isDeleting = !!deletingIds && deletingIds.has(w.id);

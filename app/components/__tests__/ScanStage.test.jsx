@@ -37,6 +37,21 @@ describe("ScanStage", () => {
     expect(screen.queryByRole("button", { name: /Reverse practice/ })).toBeNull();
   });
 
+  it("offers the ungraded practice pass, tagged as such, when nothing is left to grade", () => {
+    const onStartReverse = vi.fn();
+    render(<ScanStage image={image()} dueWords={[]} repeatWords={words(2)} reverseCount={12} reverseGraded={false} reverseUnlocked onStartReverse={onStartReverse} />);
+    const button = screen.getByRole("button", { name: /Reverse practice.*\(12\).*not graded/ });
+    fireEvent.click(button);
+    expect(onStartReverse).toHaveBeenCalled();
+  });
+
+  it("sizes its hidden stand-ins for the wider not-graded tag", () => {
+    const { container } = render(<ScanStage image={image()} loadingWords dueWords={[]} repeatWords={[]} />);
+    for (const sizer of container.querySelectorAll('[aria-hidden="true"][inert]')) {
+      expect(sizer.textContent).toMatch(/not graded/);
+    }
+  });
+
   it("caps the reverse count it shows, so a long break cannot widen the button", () => {
     render(<ScanStage image={image()} dueWords={[]} repeatWords={[]} reverseCount={140} reverseUnlocked onStartReverse={vi.fn()} />);
     expect(screen.getByRole("button", { name: /English → Finnish \(99\+\)/ })).toBeTruthy();

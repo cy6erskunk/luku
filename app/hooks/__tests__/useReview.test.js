@@ -438,6 +438,40 @@ describe("useReview – reverse practice", () => {
     expect(result.current.queue).toEqual([1, 2]);
   });
 
+  it("has an ungraded practice mode that writes nothing, whatever the answer", async () => {
+    const fetchMock = vi.fn(() => ok(null));
+    vi.stubGlobal("fetch", fetchMock);
+    const applySchedule = vi.fn();
+    const { result } = renderHook(() => useReview(makeProps({ dbWords: REV, applySchedule })));
+    act(() => result.current.startReversePractice(REV));
+    expect(result.current.isReverse).toBe(true);
+    expect(result.current.isReversePractice).toBe(true);
+    await act(() => result.current.gradeWord(5));
+    await act(() => result.current.gradeWord(1));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(applySchedule).not.toHaveBeenCalled();
+    expect(result.current.revIdx).toBe(2);
+    // A miss in practice comes round again in the same pass.
+    expect(result.current.queue).toEqual([1, 2, 2]);
+  });
+
+  it("does not skip a practice card because its reverse schedule moved", () => {
+    // Practice reads no schedule, so a refresh has nothing to refuse.
+    const props = makeProps({ dbWords: REV });
+    const { result, rerender } = renderHook((p) => useReview(p), { initialProps: props });
+    act(() => result.current.startReversePractice(REV));
+    rerender({ ...props, dbWords: [{ ...REV[0], reverse: { next_review_at: "2026-12-01T00:00:00.000Z" } }, REV[1]] });
+    expect(result.current.queue).toEqual([1, 2]);
+  });
+
+  it("leaves practice for the graded pass when one is started", () => {
+    const { result } = renderHook(() => useReview(makeProps({ dbWords: REV })));
+    act(() => result.current.startReversePractice(REV));
+    act(() => result.current.startReverse(REV));
+    expect(result.current.isReversePractice).toBe(false);
+    expect(result.current.isReverse).toBe(true);
+  });
+
   it("is left by starting a regular review", () => {
     const { result } = renderHook(() => useReview(makeProps()));
     act(() => result.current.startReverse(WORDS));

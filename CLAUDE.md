@@ -48,7 +48,7 @@ app/
 │   ├── ScanStage.jsx           # Stage 0 — home: review entry points first, then a compact scan section; crop UI
 │   ├── ReadStage.jsx           # Stage 1 — tappable text + TranslationPopup
 │   ├── ReviewStage.jsx         # Stage 2 — flashcard review (also the reverse pass)
-│   ├── ReverseButton.jsx       # Entry point for reverse practice, with its "beta" tag
+│   ├── ReverseButton.jsx       # Entry point for reverse practice: "beta" when graded, "not graded" for practice
 │   ├── ExamplePicker.jsx       # Answer-side popup: request / accept / reject a new example
 │   ├── TranslationPopup.jsx    # Absolutely-positioned word popup (inside ReadStage)
 │   ├── WordList.jsx            # Full word-list overlay (all stages)
@@ -129,7 +129,7 @@ All domain state lives in custom hooks:
 | `useApiKey` | `savedKey` + localStorage persistence, under `luku_api_key:<userId>` |
 | `useSession` | Per-scan translation cache + localStorage persistence, under `luku_session:<userId>` |
 | `useWords` | `dbWords`, `loadingWords`, `loadError`, word CRUD |
-| `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
+| `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse` / `reverse-practice`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
 | `useImageProcessing` | `busy`, `step`, `err`, `preview`, `ocrProgress`, `ocrSource`, all crop state |
 
 Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`, `handleStartReview`, `handleScanAnother`, `onWord`) are composed in `page.jsx`.
@@ -143,6 +143,7 @@ Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`,
 | `translateWord()` (`api.js`) | Gets dictionary form, translations, and part of speech, plus `altBase` when the word could be filed under another entry (a participle and its verb, either way round). `{ forceBase }` re-asks under that entry; the popup offers it only before the word is added, and a forced lookup throws rather than fall back to "(unavailable)" |
 | `suggestExample()` (`api.js`) | A fresh example for a saved word, avoiding the ones already seen; shares its memorability guide with `translateWord()` |
 | `pickReversePass()` (`reverse.js`) | An English → Finnish pass: every due reverse card, then up to `REVERSE_NEW_PER_DAY` (10) words getting their first, from those with forward `review_count >= 2`. A word whose forward card is due is held out, since the reverse answer is the forward question |
+| `pickReversePractice()` (`reverse.js`) | The ungraded pass offered once the graded one is empty (`reverseOffer()` decides): up to 12 words with a reverse card or ready for one, unseen ones first so "another session" moves on. Writes nothing |
 | `ocrLocal()` (`ocr.js`) | Tesseract.js OCR with progress callbacks |
 | `fileToBase64()` (`image.js`) | Client-side image resize/compress (max 1024px, ≤400KB) |
 | `getCroppedImg()` (`image.js`) | Crops a canvas region to base64 |
@@ -189,6 +190,11 @@ them push each other around.
   signature covers word id and forward `next_review_at`; giving the bot reverse
   cards means adding the direction to it, or a forward signature could grade a
   reverse card.
+- **Ungraded practice is the fallback.** Once nothing is due and today's new
+  cards are used up, the same entry point offers `reverse-practice`: Again /
+  Got it, a miss requeued in the pass, nothing written and no schedule read,
+  tagged "not graded". It is the pass that existed before reverse cards had
+  schedules, kept because a reader with time left should not be turned away.
 - **`review_log`** gets one row per landed grade, either direction, from both
   surfaces (`gradeWord` writes it; the web route defers it to `after()`). A
   failed append goes to Sentry, not to the caller: the schedule is written by

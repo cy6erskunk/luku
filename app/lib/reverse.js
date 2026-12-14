@@ -6,7 +6,9 @@
  * reverse review. Recalling a word is a harder skill than recognising it, so
  * the two directions never share one schedule.
  *
- * A pass is the reverse cards that are due, then a few new ones.
+ * A pass is the reverse cards that are due, then a few new ones. Once there
+ * is nothing left to grade, an ungraded practice pass stands in for it
+ * (pickReversePractice), drawn from every word reverse practice has reached.
  */
 import { isDue, shuffle } from "./utils.js";
 
@@ -66,12 +68,63 @@ export function reverseCounts(words, now = Date.now()) {
 }
 
 /**
- * Whether reverse practice has started for this reader at all: some word has
- * a reverse card, or is ready for one. Distinguishes "nothing to practise
- * right now" from "not unlocked yet".
+ * Words reverse practice has reached: those with a reverse card, and those
+ * ready for their first. The pool an ungraded pass draws from.
+ */
+export function reversePracticePool(words) {
+  return words.filter((w) => w.reverse != null || Number(w.review_count ?? 0) >= REVERSE_MIN_REVIEW_COUNT);
+}
+
+/**
+ * Whether reverse practice has started for this reader at all. Distinguishes
+ * "nothing to grade right now" from "not unlocked yet".
  */
 export function reverseUnlocked(words) {
-  return words.some((w) => w.reverse != null || Number(w.review_count ?? 0) >= REVERSE_MIN_REVIEW_COUNT);
+  return reversePracticePool(words).length > 0;
+}
+
+/**
+ * What the one reverse entry point offers: the graded pass while it has
+ * cards, otherwise the ungraded practice pass. `count` is what the button
+ * shows — every card the graded pass would hold, or a practice pass's size.
+ */
+export function reverseOffer(words, now = Date.now()) {
+  const { due, fresh } = reverseCounts(words, now);
+  if (due + fresh > 0) return { graded: true, count: due + fresh };
+  return { graded: false, count: Math.min(REVERSE_PRACTICE_SIZE, reversePracticePool(words).length) };
+}
+
+/** Cards per ungraded practice pass. */
+export const REVERSE_PRACTICE_SIZE = 12;
+
+/**
+ * One ungraded practice pass, for when nothing is left to grade: up to `size`
+ * words from the practice pool, the ones not yet practised in this sitting
+ * first, so "another session" moves on to new words rather than drawing the
+ * same ones again. Once every word has been seen, `seen` is cleared and the
+ * cycle starts over. Nothing in it is graded, so nothing here reads or
+ * touches a schedule.
+ *
+ * `seen` is a Set of word ids, mutated here so it outlives the pass.
+ */
+export function pickReversePractice(words, seen, { size = REVERSE_PRACTICE_SIZE, random = Math.random } = {}) {
+  const pool = reversePracticePool(words);
+  if (pool.length === 0) return [];
+  let unseen = pool.filter((w) => !seen.has(w.id));
+  if (unseen.length === 0) {
+    seen.clear();
+    unseen = pool;
+  }
+  const picked = shuffle(unseen, random).slice(0, size);
+  // A short last round is topped up from words already seen, so a pass is
+  // always full while there are enough words.
+  if (picked.length < size) {
+    const pickedIds = new Set(picked.map((w) => w.id));
+    const rest = shuffle(pool.filter((w) => !pickedIds.has(w.id)), random);
+    picked.push(...rest.slice(0, size - picked.length));
+  }
+  for (const w of picked) seen.add(w.id);
+  return picked;
 }
 
 /**

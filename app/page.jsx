@@ -5,7 +5,7 @@ import { SKIP_KEY, SERVER_KEY, hasApiKey, tokenize, sentenceOf, findExistingWord
 import { translateWord, suggestExample } from "./lib/api.js";
 import { reportClientError } from "./lib/report.js";
 import { resetTesseractWorker } from "./lib/ocr.js";
-import { reverseCounts, reverseUnlocked, pickReversePass } from "./lib/reverse.js";
+import { reverseOffer, reverseUnlocked, pickReversePass, pickReversePractice } from "./lib/reverse.js";
 import SignIn from "./components/SignIn.jsx";
 import ApiKeyScreen from "./components/ApiKeyScreen.jsx";
 import WordList from "./components/WordList.jsx";
@@ -103,6 +103,11 @@ function LukuApp({ user }) {
   // new words, the ✓, the notice — belongs to that scan, so a late arrival
   // must not write any of it into the next one.
   const scanIdRef = useRef(0);
+  // Words already drawn into an ungraded reverse practice pass, so "another
+  // session" moves on to different ones. Lives as long as LukuApp — a
+  // sitting, not a scan — and is emptied by pickReversePractice once every
+  // word in the pool has had a turn.
+  const reversePracticeSeenRef = useRef(new Set());
 
   const words = useWords(user.id);
 
@@ -248,15 +253,22 @@ function LukuApp({ user }) {
   const handleExampleSaveLost = () =>
     setNotice({ stage: null, message: "Couldn't confirm the new example was saved." });
 
-  // Read during render, like isDue above: the counts follow the clock.
-  const reverse = reverseCounts(words.dbWords);
-  const reverseCount = reverse.due + reverse.fresh;
+  // Read during render, like isDue above: the counts follow the clock. One
+  // entry point serves both passes: the graded one while it has cards, and
+  // the ungraded practice pass once nothing is left to grade.
+  const { graded: reverseGraded, count: reverseCount } = reverseOffer(words.dbWords);
 
   const handleStartReverse = () => {
     if (words.loadingWords || review.grading) return;
-    const pool = pickReversePass(words.dbWords);
-    if (pool.length === 0) return;
-    review.startReverse(pool);
+    if (reverseGraded) {
+      const pool = pickReversePass(words.dbWords);
+      if (pool.length === 0) return;
+      review.startReverse(pool);
+    } else {
+      const pool = pickReversePractice(words.dbWords, reversePracticeSeenRef.current);
+      if (pool.length === 0) return;
+      review.startReversePractice(pool);
+    }
     setPopup(null);
     setStage(2);
   };
@@ -560,7 +572,7 @@ function LukuApp({ user }) {
         </div>
       </div>
 
-      {stage === 0 && <ScanStage image={image} loadingWords={words.loadingWords} dueWords={dueWords} onStartReview={handleStartReview} repeatWords={repeatWords} onStartRepeat={handleStartRepeat} reverseCount={reverseCount} reverseUnlocked={reverseUnlocked(words.dbWords)} onStartReverse={handleStartReverse} />}
+      {stage === 0 && <ScanStage image={image} loadingWords={words.loadingWords} dueWords={dueWords} onStartReview={handleStartReview} repeatWords={repeatWords} onStartRepeat={handleStartRepeat} reverseCount={reverseCount} reverseGraded={reverseGraded} reverseUnlocked={reverseUnlocked(words.dbWords)} onStartReverse={handleStartReverse} />}
       {stage === 1 && (
         <ReadStage
           tokens={tokens}
@@ -594,7 +606,9 @@ function LukuApp({ user }) {
           isRepeat={review.isRepeat}
           isNewReview={review.isNewReview}
           isReverse={review.isReverse}
+          isReversePractice={review.isReversePractice}
           reverseCount={reverseCount}
+          reverseGraded={reverseGraded}
           onStartReverse={handleStartReverse}
           dbWords={words.dbWords}
           loadingWords={words.loadingWords}
