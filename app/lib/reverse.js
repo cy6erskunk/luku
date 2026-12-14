@@ -67,20 +67,28 @@ export function reverseCounts(words, now = Date.now()) {
   };
 }
 
+/** Words reverse practice has reached: those with a reverse card, and those ready for their first. */
+function reached(w) {
+  return w.reverse != null || Number(w.review_count ?? 0) >= REVERSE_MIN_REVIEW_COUNT;
+}
+
 /**
- * Words reverse practice has reached: those with a reverse card, and those
- * ready for their first. The pool an ungraded pass draws from.
+ * The pool an ungraded pass draws from: every word reverse practice has
+ * reached, apart from those whose forward card is due — the same sibling
+ * rule the graded pass keeps, since practising them would give the due
+ * review away just as surely.
  */
-export function reversePracticePool(words) {
-  return words.filter((w) => w.reverse != null || Number(w.review_count ?? 0) >= REVERSE_MIN_REVIEW_COUNT);
+export function reversePracticePool(words, now = Date.now()) {
+  return words.filter((w) => reached(w) && !heldBySibling(w, now));
 }
 
 /**
  * Whether reverse practice has started for this reader at all. Distinguishes
- * "nothing to grade right now" from "not unlocked yet".
+ * "nothing to grade right now" from "not unlocked yet", so a word held back
+ * by the sibling rule still counts.
  */
 export function reverseUnlocked(words) {
-  return reversePracticePool(words).length > 0;
+  return words.some(reached);
 }
 
 /**
@@ -91,7 +99,7 @@ export function reverseUnlocked(words) {
 export function reverseOffer(words, now = Date.now()) {
   const { due, fresh } = reverseCounts(words, now);
   if (due + fresh > 0) return { graded: true, count: due + fresh };
-  return { graded: false, count: Math.min(REVERSE_PRACTICE_SIZE, reversePracticePool(words).length) };
+  return { graded: false, count: Math.min(REVERSE_PRACTICE_SIZE, reversePracticePool(words, now).length) };
 }
 
 /** Cards per ungraded practice pass. */
@@ -107,8 +115,8 @@ export const REVERSE_PRACTICE_SIZE = 12;
  *
  * `seen` is a Set of word ids, mutated here so it outlives the pass.
  */
-export function pickReversePractice(words, seen, { size = REVERSE_PRACTICE_SIZE, random = Math.random } = {}) {
-  const pool = reversePracticePool(words);
+export function pickReversePractice(words, seen, { size = REVERSE_PRACTICE_SIZE, random = Math.random, now = Date.now() } = {}) {
+  const pool = reversePracticePool(words, now);
   if (pool.length === 0) return [];
   let unseen = pool.filter((w) => !seen.has(w.id));
   if (unseen.length === 0) {

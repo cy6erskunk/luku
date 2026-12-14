@@ -143,7 +143,7 @@ Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`,
 | `translateWord()` (`api.js`) | Gets dictionary form, translations, and part of speech, plus `altBase` when the word could be filed under another entry (a participle and its verb, either way round). `{ forceBase }` re-asks under that entry; the popup offers it only before the word is added, and a forced lookup throws rather than fall back to "(unavailable)" |
 | `suggestExample()` (`api.js`) | A fresh example for a saved word, avoiding the ones already seen; shares its memorability guide with `translateWord()` |
 | `pickReversePass()` (`reverse.js`) | An English → Finnish pass: every due reverse card, then up to `REVERSE_NEW_PER_DAY` (10) words getting their first, from those with forward `review_count >= 2`. A word whose forward card is due is held out, since the reverse answer is the forward question |
-| `pickReversePractice()` (`reverse.js`) | The ungraded pass offered once the graded one is empty (`reverseOffer()` decides): up to 12 words with a reverse card or ready for one, unseen ones first so "another session" moves on. Writes nothing |
+| `pickReversePractice()` (`reverse.js`) | The ungraded pass offered once the graded one is empty (`reverseOffer()` decides): up to 12 words with a reverse card or ready for one, unseen ones first so "another session" moves on. Keeps the sibling rule; writes nothing |
 | `ocrLocal()` (`ocr.js`) | Tesseract.js OCR with progress callbacks |
 | `fileToBase64()` (`image.js`) | Client-side image resize/compress (max 1024px, ≤400KB) |
 | `getCroppedImg()` (`image.js`) | Crops a canvas region to base64 |
@@ -192,8 +192,9 @@ them push each other around.
   reverse card.
 - **Ungraded practice is the fallback.** Once nothing is due and today's new
   cards are used up, the same entry point offers `reverse-practice`: Again /
-  Got it, a miss requeued in the pass, nothing written and no schedule read,
-  tagged "not graded". It is the pass that existed before reverse cards had
+  Got it, a miss requeued in the pass, nothing written and no reverse
+  schedule read, tagged "not graded". It keeps the sibling rule, as the old
+  pass did not: a word whose forward card is due is held out of practice too. It is the pass that existed before reverse cards had
   schedules, kept because a reader with time left should not be turned away.
 - **`review_log`** gets one row per landed grade, either direction, from both
   surfaces (`gradeWord` writes it; the web route defers it to `after()`). A

@@ -134,41 +134,44 @@ describe("pickReversePass", () => {
 describe("reversePracticePool", () => {
   it("takes words with a reverse card and words ready for their first", () => {
     const words = [word(1, 0), word(2, 1), word(3, 2), word(4, 0, { reverse: card(at(HOUR)) })];
-    expect(ids(reversePracticePool(words))).toEqual([3, 4]);
+    expect(ids(reversePracticePool(words, NOW))).toEqual([3, 4]);
   });
 
-  it("ignores schedules altogether: due, not due, or the forward card due", () => {
-    const words = [
-      word(1, 5, { reverse: card(at(-HOUR)) }),
-      word(2, 5, { reverse: card(at(HOUR)) }),
-      word(3, 5, { next_review_at: at(-HOUR) }),
-    ];
-    expect(ids(reversePracticePool(words))).toEqual([1, 2, 3]);
+  it("takes a card whether or not its reverse schedule is due", () => {
+    const words = [word(1, 5, { reverse: card(at(-HOUR)) }), word(2, 5, { reverse: card(at(HOUR)) })];
+    expect(ids(reversePracticePool(words, NOW))).toEqual([1, 2]);
+  });
+
+  it("holds back a word whose forward card is due, as the graded pass does", () => {
+    const words = [word(1, 5, { next_review_at: at(-HOUR) }), word(2, 5, { next_review_at: at(-HOUR), reverse: card(at(HOUR)) }), word(3, 5)];
+    expect(ids(reversePracticePool(words, NOW))).toEqual([3]);
+    // Held back is not locked: the home screen still says nothing about unlocking.
+    expect(reverseUnlocked(words.slice(0, 2))).toBe(true);
   });
 });
 
 describe("pickReversePractice", () => {
   it("caps a pass at the session size", () => {
     expect(REVERSE_PRACTICE_SIZE).toBe(12);
-    expect(pickReversePractice(many(30), new Set())).toHaveLength(12);
+    expect(pickReversePractice(many(30), new Set(), { now: NOW })).toHaveLength(12);
   });
 
   it("never picks a word reverse practice has not reached", () => {
     const words = [...many(3), word(99, 1)];
-    expect(ids(pickReversePractice(words, new Set()))).toEqual([1, 2, 3]);
+    expect(ids(pickReversePractice(words, new Set(), { now: NOW }))).toEqual([1, 2, 3]);
   });
 
   it("returns nothing when no word qualifies", () => {
     const seen = new Set();
-    expect(pickReversePractice([word(1, 0), word(2, 1)], seen)).toEqual([]);
+    expect(pickReversePractice([word(1, 0), word(2, 1)], seen, { now: NOW })).toEqual([]);
     expect(seen.size).toBe(0);
   });
 
   it("moves on to unseen words in the next session", () => {
     const words = many(24);
     const seen = new Set();
-    const first = ids(pickReversePractice(words, seen));
-    const second = ids(pickReversePractice(words, seen));
+    const first = ids(pickReversePractice(words, seen, { now: NOW }));
+    const second = ids(pickReversePractice(words, seen, { now: NOW }));
     expect(first.filter((id) => second.includes(id))).toEqual([]);
     expect(seen.size).toBe(24);
   });
@@ -176,9 +179,9 @@ describe("pickReversePractice", () => {
   it("tops a short last round up from words already seen", () => {
     const words = many(15);
     const seen = new Set();
-    const first = ids(pickReversePractice(words, seen));
+    const first = ids(pickReversePractice(words, seen, { now: NOW }));
     const leftOver = ids(words).filter((id) => !first.includes(id));
-    const second = ids(pickReversePractice(words, seen));
+    const second = ids(pickReversePractice(words, seen, { now: NOW }));
     expect(second).toHaveLength(12);
     expect(new Set(second).size).toBe(12);
     // The three not drawn the first time are all in.
@@ -189,7 +192,7 @@ describe("pickReversePractice", () => {
   it("starts the cycle over once every word has been seen", () => {
     const words = many(5);
     const seen = new Set([1, 2, 3, 4, 5]);
-    expect(ids(pickReversePractice(words, seen))).toEqual([1, 2, 3, 4, 5]);
+    expect(ids(pickReversePractice(words, seen, { now: NOW }))).toEqual([1, 2, 3, 4, 5]);
   });
 });
 
