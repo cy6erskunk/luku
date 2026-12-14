@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeSql } from "@/lib/__tests__/helpers/fakeSql.js";
 
-const mocks = vi.hoisted(() => ({ session: null, sql: null }));
+const mocks = vi.hoisted(() => ({ session: null, sql: null, afterTasks: [] }));
+
+// after() needs a live request scope; collecting the callbacks lets a test
+// run them, and shows that the reply did not wait for them.
+vi.mock("next/server", () => ({ after: (fn) => mocks.afterTasks.push(fn) }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
 vi.mock("@/lib/auth/server", () => ({
   getAuth: () => ({ getSession: () => Promise.resolve({ data: mocks.session }) }),
@@ -28,6 +33,7 @@ describe("POST /api/reviews", () => {
   beforeEach(() => {
     mocks.session = { user: { id: "u1" } };
     mocks.sql = fakeSql();
+    mocks.afterTasks.length = 0;
   });
 
   it("returns 401 when signed out", async () => {
@@ -128,6 +134,78 @@ describe("POST /api/reviews", () => {
         expect((await res.json()).error).toBe("Invalid expectedNextReviewAt");
         expect(mocks.sql.calls).toHaveLength(0);
       }
+    });
+  });
+
+  describe("in reverse", () => {
+    const REV = {
+      word_id: 7, direction: "reverse", user_id: "u1",
+      ease_factor: 2.2, interval_days: 3, review_count: 2, lapses: 1,
+      next_review_at: new Date("2026-08-20T06:00:00.123Z"),
+      created_at: new Date("2026-08-01T06:00:00.000Z"),
+    };
+    const nested = (row) => JSON.parse(JSON.stringify({
+      id: 7,
+      reverse: {
+        ease_factor: row.ease_factor, interval_days: row.interval_days, next_review_at: row.next_review_at,
+        review_count: row.review_count, lapses: row.lapses, created_at: row.created_at,
+      },
+    }));
+
+    it("requires the guard, null or a timestamp, before any query", async () => {
+      for (const expectedNextReviewAt of [undefined, "soon", 12345]) {
+        mocks.sql = fakeSql();
+        const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt }));
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe("Invalid expectedNextReviewAt");
+        expect(mocks.sql.calls).toHaveLength(0);
+      }
+    });
+
+    it("answers before the review log is written, and writes it afterwards", async () => {
+      mocks.sql = fakeSql([[REV], []]);
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt: null }));
+      expect(res.status).toBe(200);
+      expect(mocks.sql.calls).toHaveLength(1);
+      await Promise.all(mocks.afterTasks.splice(0).map((fn) => fn()));
+      expect(mocks.sql.calls[1].text).toMatch(/^INSERT INTO review_log/);
+    });
+
+    it("rejects an unknown direction before any query", async () => {
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "sideways" }));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("Invalid direction");
+      expect(mocks.sql.calls).toHaveLength(0);
+    });
+
+    it("answers with the card's schedule nested under reverse, and nothing of the word", async () => {
+      const graded = { ...REV, interval_days: 7, review_count: 3, next_review_at: new Date("2026-08-27T06:00:00.123Z") };
+      mocks.sql = fakeSql([[REV], [graded], []]);
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt: "2026-08-20T06:00:00.123Z" }));
+      expect(res.status).toBe(200);
+      expect((await res.json()).word).toEqual(nested(graded));
+      expect(mocks.sql.calls[1].text).toMatch(/^UPDATE cards/);
+    });
+
+    it("takes null as a first reverse review", async () => {
+      mocks.sql = fakeSql([[REV], []]);
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt: null }));
+      expect(res.status).toBe(200);
+      expect(mocks.sql.calls[0].text).toMatch(/^INSERT INTO cards/);
+    });
+
+    it("answers 409 with the card that appeared since a first review was shown", async () => {
+      mocks.sql = fakeSql([[], [REV]]);
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt: null }));
+      expect(res.status).toBe(409);
+      expect((await res.json()).word).toEqual(nested(REV));
+      expect(mocks.sql.calls[1].text).toMatch(/FROM cards/);
+    });
+
+    it("answers 404 when the word is not the reader's", async () => {
+      mocks.sql = fakeSql([[], []]);
+      const res = await POST(makeRequest({ wordId: 7, grade: 5, direction: "reverse", expectedNextReviewAt: null }));
+      expect(res.status).toBe(404);
     });
   });
 });

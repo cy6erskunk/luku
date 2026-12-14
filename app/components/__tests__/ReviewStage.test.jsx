@@ -461,10 +461,10 @@ describe("ReviewStage – reverse practice", () => {
     expect(screen.queryByText("Hän juoksee kotiin.")).toBeNull();
   });
 
-  it("is labelled as an ungraded alpha", () => {
+  it("is labelled as a beta", () => {
     setup({ isReverse: true, dbWords: [REV] });
     expect(screen.getByText("Reverse practice")).toBeTruthy();
-    expect(screen.getByText(/alpha · not graded/i)).toBeTruthy();
+    expect(screen.getByText(/^beta$/i)).toBeTruthy();
   });
 
   it("answers with the Finnish word, its example and the forms seen", () => {
@@ -474,13 +474,20 @@ describe("ReviewStage – reverse practice", () => {
     expect(screen.getByText("juoksee")).toBeTruthy();
   });
 
-  it("offers Again and Got it instead of the three grades", () => {
+  it("grades with the same three grades as a forward card", () => {
+    // A reverse card has a schedule of its own now, so Hard means what it
+    // means on the forward side.
     const onGrade = vi.fn();
     setup({ isReverse: true, dbWords: [REV], showAnswer: true, onGrade });
-    expect(screen.queryByRole("button", { name: "Hard" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Again" }));
-    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-    expect(onGrade.mock.calls).toEqual([[1], [5]]);
+    fireEvent.click(screen.getByRole("button", { name: "Hard" }));
+    fireEvent.click(screen.getByRole("button", { name: "Easy" }));
+    expect(onGrade.mock.calls).toEqual([[1], [3], [5]]);
+  });
+
+  it("holds the grades while one is out", () => {
+    setup({ isReverse: true, dbWords: [REV], showAnswer: true, grading: true });
+    expect(screen.getByRole("button", { name: "Easy" }).disabled).toBe(true);
   });
 
   it("does not offer a new example", () => {
@@ -488,16 +495,16 @@ describe("ReviewStage – reverse practice", () => {
     expect(screen.queryByRole("button", { name: /suggest/i })).toBeNull();
   });
 
-  it("offers another session when the pass is done", () => {
+  it("offers more when the pass is done and cards are still waiting", () => {
     const onStartReverse = vi.fn();
     setup({ isReverse: true, dbWords: [REV], revIdx: 1, reverseCount: 12, onStartReverse });
-    expect(screen.getByText(/practised/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /another session/i }));
+    expect(screen.getByText(/reviewed/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /keep going/i }));
     expect(onStartReverse).toHaveBeenCalled();
   });
 
   it("does not offer another reverse session after a regular review", () => {
     setup({ dbWords: [REV], revIdx: 1, reverseCount: 12, onStartReverse: vi.fn() });
-    expect(screen.queryByRole("button", { name: /another session/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /keep going/i })).toBeNull();
   });
 });

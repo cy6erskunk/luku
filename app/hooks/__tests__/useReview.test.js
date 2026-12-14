@@ -368,26 +368,74 @@ describe("useReview – reverse practice", () => {
     expect(result.current.queue).toEqual([1, 2, 3]);
   });
 
-  it("writes no schedule, whatever the answer", async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve({ word: null }) })
-    );
+  const REV_SHOWN = "2026-11-08T09:00:00.000Z";
+  const FWD = "2026-12-01T09:00:00.000Z";
+  // Forward schedules differ from every reverse one, so a guard read from the
+  // wrong field cannot pass by coincidence.
+  const REV = [
+    { id: 1, base: "juosta", next_review_at: FWD, reverse: { next_review_at: REV_SHOWN } },
+    { id: 2, base: "koira", next_review_at: FWD, reverse: null },
+  ];
+  const ok = (word) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ word }) });
+
+  it("grades the reverse card, guarded on its own schedule", async () => {
+    const fetchMock = vi.fn(() => ok({ id: 1, reverse: { next_review_at: "2026-11-09T09:00:00.000Z" } }));
     vi.stubGlobal("fetch", fetchMock);
     const applySchedule = vi.fn();
-    const { result } = renderHook(() => useReview(makeProps({ applySchedule })));
-    act(() => result.current.startReverse(WORDS));
+    const { result } = renderHook(() => useReview(makeProps({ dbWords: REV, applySchedule })));
+    act(() => result.current.startReverse(REV));
     await act(() => result.current.gradeWord(5));
-    await act(() => result.current.gradeWord(1));
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(applySchedule).not.toHaveBeenCalled();
-    expect(result.current.revIdx).toBe(2);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ wordId: 1, grade: 5, direction: "reverse", expectedNextReviewAt: REV_SHOWN });
+    expect(applySchedule).toHaveBeenCalledWith({ id: 1, reverse: { next_review_at: "2026-11-09T09:00:00.000Z" } });
+    expect(result.current.revIdx).toBe(1);
   });
 
-  it("brings a missed card round again in the same pass", async () => {
-    const { result } = renderHook(() => useReview(makeProps()));
-    act(() => result.current.startReverse(WORDS));
-    await act(() => result.current.gradeWord(1));
-    expect(result.current.queue).toEqual([1, 2, 3, 1]);
+  it("sends null for a word never reviewed in reverse, so the server creates its card", async () => {
+    const fetchMock = vi.fn(() => ok({ id: 2, reverse: { next_review_at: "2026-11-09T09:00:00.000Z" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useReview(makeProps({ dbWords: REV })));
+    act(() => result.current.startReverse([REV[1]]));
+    await act(() => result.current.gradeWord(3));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ wordId: 2, grade: 3, direction: "reverse", expectedNextReviewAt: null });
+  });
+
+  it("brings a missed card round again, guarded on the schedule that failure set", async () => {
+    const AFTER_AGAIN = "2026-11-08T09:10:00.000Z";
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => ok({ id: 2, reverse: { next_review_at: AFTER_AGAIN } }))
+      .mockImplementation(() => ok(null));
+    vi.stubGlobal("fetch", fetchMock);
+    let rows = REV;
+    const applySchedule = vi.fn((r) => { rows = rows.map((w) => (w.id === r.id ? { ...w, reverse: { ...w.reverse, ...r.reverse } } : w)); });
+    const { result, rerender } = renderHook((p) => useReview(p), { initialProps: makeProps({ dbWords: rows, applySchedule }) });
+    act(() => result.current.startReverse([REV[1], REV[0]]));
+
+    await act(() => result.current.gradeWord(1)); // koira, first reverse review: Again
+    rerender(makeProps({ dbWords: rows, applySchedule }));
+    await act(() => result.current.gradeWord(5)); // juosta
+    rerender(makeProps({ dbWords: rows, applySchedule }));
+    // Still queued: its own grade moved its schedule, which is not the
+    // "moved on elsewhere" a refresh would show.
+    expect(result.current.queue).toEqual([2, 1, 2]);
+    await act(() => result.current.gradeWord(5)); // koira again
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ wordId: 2, grade: 5, direction: "reverse", expectedNextReviewAt: AFTER_AGAIN });
+  });
+
+  it("skips a card a refresh shows was reviewed in reverse elsewhere, even its first review", () => {
+    const props = makeProps({ dbWords: REV });
+    const { result, rerender } = renderHook((p) => useReview(p), { initialProps: props });
+    act(() => result.current.startReverse([REV[1], REV[0]]));
+    rerender({ ...props, dbWords: [REV[0], { ...REV[1], reverse: { next_review_at: "2026-11-09T09:00:00.000Z" } }] });
+    expect(result.current.queue).toEqual([1]);
+  });
+
+  it("is not thrown off by the forward schedule changing", () => {
+    // The forward card is graded in its own pass; that is not this card.
+    const props = makeProps({ dbWords: REV });
+    const { result, rerender } = renderHook((p) => useReview(p), { initialProps: props });
+    act(() => result.current.startReverse(REV));
+    rerender({ ...props, dbWords: REV.map((w) => ({ ...w, next_review_at: "2027-01-01T00:00:00.000Z" })) });
+    expect(result.current.queue).toEqual([1, 2]);
   });
 
   it("is left by starting a regular review", () => {

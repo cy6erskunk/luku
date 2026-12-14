@@ -47,8 +47,8 @@ app/
 ├── components/
 │   ├── ScanStage.jsx           # Stage 0 — home: review entry points first, then a compact scan section; crop UI
 │   ├── ReadStage.jsx           # Stage 1 — tappable text + TranslationPopup
-│   ├── ReviewStage.jsx         # Stage 2 — flashcard review (also the ungraded reverse pass)
-│   ├── ReverseButton.jsx       # Entry point for reverse practice, with its "alpha · not graded" tag
+│   ├── ReviewStage.jsx         # Stage 2 — flashcard review (also the reverse pass)
+│   ├── ReverseButton.jsx       # Entry point for reverse practice, with its "beta" tag
 │   ├── ExamplePicker.jsx       # Answer-side popup: request / accept / reject a new example
 │   ├── TranslationPopup.jsx    # Absolutely-positioned word popup (inside ReadStage)
 │   ├── WordList.jsx            # Full word-list overlay (all stages)
@@ -129,7 +129,7 @@ All domain state lives in custom hooks:
 | `useApiKey` | `savedKey` + localStorage persistence, under `luku_api_key:<userId>` |
 | `useSession` | Per-scan translation cache + localStorage persistence, under `luku_session:<userId>` |
 | `useWords` | `dbWords`, `loadingWords`, `loadError`, word CRUD |
-| `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse`, and only `due` writes a schedule — apart from Again on a re-added word in the `new` pass, which is a real Again |
+| `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
 | `useImageProcessing` | `busy`, `step`, `err`, `preview`, `ocrProgress`, `ocrSource`, all crop state |
 
 Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`, `handleStartReview`, `handleScanAnother`, `onWord`) are composed in `page.jsx`.
@@ -142,7 +142,7 @@ Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`,
 | `ocrImage()` (`api.js`) | Extracts text from image using Claude Vision |
 | `translateWord()` (`api.js`) | Gets dictionary form, translations, and part of speech, plus `altBase` when the word could be filed under another entry (a participle and its verb, either way round). `{ forceBase }` re-asks under that entry; the popup offers it only before the word is added, and a forced lookup throws rather than fall back to "(unavailable)" |
 | `suggestExample()` (`api.js`) | A fresh example for a saved word, avoiding the ones already seen; shares its memorability guide with `translateWord()` |
-| `pickReverseSession()` (`reverse.js`) | Up to 12 words for an ungraded English → Finnish pass, from those with `review_count >= 2`, unseen ones first so "another session" moves on |
+| `pickReversePass()` (`reverse.js`) | An English → Finnish pass: every due reverse card, then up to `REVERSE_NEW_PER_DAY` (10) words getting their first, from those with forward `review_count >= 2`. A word whose forward card is due is held out, since the reverse answer is the forward question |
 | `ocrLocal()` (`ocr.js`) | Tesseract.js OCR with progress callbacks |
 | `fileToBase64()` (`image.js`) | Client-side image resize/compress (max 1024px, ≤400KB) |
 | `getCroppedImg()` (`image.js`) | Crops a canvas region to base64 |
@@ -156,6 +156,46 @@ Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`,
 | `reportClientError()` (`report.js`) | Sends a browser-side failure to Sentry, which `onRequestError` cannot see; skipped while actually offline |
 | `Bp` / `Bg` (`styles.js`) | Shared primary and ghost button styles |
 | `authClient` (`authClient.js`) | Neon Auth browser client |
+
+### Reverse cards
+
+A word's forward schedule (Finnish → English) lives on its `words` row; its
+reverse schedule is a row in `cards`, keyed `(word_id, direction)` — Anki's
+note/card split, started with the one extra direction. The two never share a
+schedule: recall is harder than recognition, and one set of columns would let
+them push each other around.
+
+- **The first grade creates the card.** There is no row until a word's first
+  reverse review, and that review is one `INSERT … SELECT … FROM words … ON
+  CONFLICT DO NOTHING`. Selecting from `words` scopes it to the reader's word;
+  the conflict is the compare-and-swap for "no card yet". The client says it
+  saw no card by sending `expectedNextReviewAt: null`, which only a reverse
+  grade may send. Later grades use the same millisecond guard as forward ones,
+  on `cards`. `created_at` is therefore the first review's date, and the daily
+  cap on new reverse cards counts it.
+- **Unlocking is a one-way door.** A word needs forward `review_count >= 2` to
+  get its first reverse review; once its card exists, a forward lapse does not
+  take it away. That rule and the daily cap are the browser's
+  (`app/lib/reverse.js`); the server creates a card for any word of the
+  reader's. A stale tab can at worst start one card early or a few over the
+  cap, which is not worth a second count in the insert.
+- **The browser sees it nested** as `w.reverse` (null for none), from a
+  `LEFT JOIN` in `GET /api/words`, and a reverse grade answers
+  `{ id, reverse: {…} }` through `pickCardSchedule`. The forward fields keep
+  their names, so nothing that reads them changed. If `cards` is missing (the
+  schema not re-run), the list is served without it rather than failing.
+- **Not yet on the bot or MCP.** Both still see the forward schedule only, and
+  their text describes only that, which stays true. The bot's callback
+  signature covers word id and forward `next_review_at`; giving the bot reverse
+  cards means adding the direction to it, or a forward signature could grade a
+  reverse card.
+- **`review_log`** gets one row per landed grade, either direction, from both
+  surfaces (`gradeWord` writes it; the web route defers it to `after()`). A
+  failed append goes to Sentry, not to the caller: the schedule is written by
+  then, and failing the request would only send the retry into the guard.
+  Deleting a word deletes its rows. It exists so the next question about history — a lapse
+  count, another algorithm — is not counted only from its own migration, as
+  `lapses` had to be.
 
 ### Telegram bot
 
@@ -391,7 +431,7 @@ what matters when changing it:
   a card graded elsewhere since is refused with a 409 and its current schedule
   instead of being graded a second time from it. That value comes from the
   pass, not the live row: guarding on a schedule a refresh just brought in
-  would let the double grade through. A due pass also skips, unanswered, a
+  would let the double grade through. A due or reverse pass also skips, unanswered, a
   card a refresh shows has moved on since the pass began (not while a grade is
   out, when the moved-on row may be that grade's own). Before all this, the due
   count only ever grew and a stale tab silently re-graded cards already

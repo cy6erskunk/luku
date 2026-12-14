@@ -134,6 +134,17 @@ describe("useWords – saveWord", () => {
     expect(result.current.dbWords[0].translations).toEqual(["to run fast"]);
   });
 
+  it("keeps a re-added word's reverse card, which the insert's reply does not carry", async () => {
+    const REVERSE = { next_review_at: "2026-10-14T06:00:00.000Z", review_count: 1 };
+    mockFetchJson({ words: [{ ...WORD_A, reverse: REVERSE }] });
+    const { result } = renderHook(() => useWords("user-1"));
+    await waitFor(() => expect(result.current.loadingWords).toBe(false));
+
+    mockFetchJson({ word: { ...WORD_A, translations: ["to run fast"] } });
+    await act(() => result.current.saveWord({ original: "juosta", base: "juosta", translations: ["to run fast"], pos: "verb" }));
+    expect(result.current.dbWords[0]).toEqual({ ...WORD_A, translations: ["to run fast"], reverse: REVERSE });
+  });
+
   it("throws on non-ok response", async () => {
     mockFetchJson({ words: [] });
     const { result } = renderHook(() => useWords("user-1"));
@@ -199,6 +210,19 @@ describe("useWords – applySchedule", () => {
     expect(word.review_count).toBe(2);
     expect(word.ease_factor).toBe("2.5");
     expect(word.interval_days).toBe(6);
+  });
+
+  it("merges a reverse grade into the word's reverse card, leaving the forward schedule alone", async () => {
+    const FORWARD = { ...WORD_A, interval_days: 15, next_review_at: "2026-12-01T06:00:00.000Z" };
+    mockFetchJson({ words: [FORWARD] });
+    const { result } = renderHook(() => useWords("user-1"));
+    await waitFor(() => expect(result.current.dbWords).toHaveLength(1));
+
+    act(() => result.current.applySchedule({ id: 1, reverse: { interval_days: 1, next_review_at: "2026-10-14T06:00:00.000Z", review_count: 1, created_at: "2026-10-13T06:00:00.000Z", base: "stale" } }));
+    expect(result.current.dbWords[0]).toEqual({
+      ...FORWARD,
+      reverse: { interval_days: 1, next_review_at: "2026-10-14T06:00:00.000Z", review_count: 1, created_at: "2026-10-13T06:00:00.000Z" },
+    });
   });
 });
 
