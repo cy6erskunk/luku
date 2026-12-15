@@ -77,12 +77,12 @@ describe("ApiKeyScreen", () => {
     expect(onSkip).toHaveBeenCalled();
   });
 
-  it("shows 'Start reading →' when stage is 0", () => {
+  it("shows 'Start reading' when stage is 0", () => {
     setup({ stage: 0 });
     expect(screen.getByRole("button", { name: /start reading/i })).toBeTruthy();
   });
 
-  it("shows 'Save key & continue →' when stage is 1", () => {
+  it("shows 'Save key & continue' when stage is 1", () => {
     setup({ stage: 1 });
     expect(screen.getByRole("button", { name: /save key & continue/i })).toBeTruthy();
   });

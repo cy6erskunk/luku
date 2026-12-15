@@ -51,14 +51,14 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
         {dueCount} {plural(dueCount, "word", "words")} due
       </h2>
       <button onClick={onStartReview} style={{ ...Bp, width: "100%", padding: "16px 18px", fontSize: 16 }}>
-        Review {dueCount} due {plural(dueCount, "word", "words")} →
+        Review {dueCount} due {plural(dueCount, "word", "words")}
       </button>
     </>)}
     {dueCount === 0 && repeatCount > 0 && (<>
       <h2 style={{ fontSize: 22, fontWeight: 400, margin: "0 0 4px" }}>All caught up</h2>
       <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>Nothing is due right now. Extra practice doesn&apos;t change the schedule.</p>
       <button onClick={onStartRepeat} style={{ ...Bg, width: "100%", borderColor: "rgba(74,124,158,0.3)", color: "#6a9ebe" }}>
-        Repeat {repeatCount} {plural(repeatCount, "word", "words")} →
+        Repeat {repeatCount} {plural(repeatCount, "word", "words")}
       </button>
     </>)}
     {/* Shown whenever a pass can be drawn, as before this screen led

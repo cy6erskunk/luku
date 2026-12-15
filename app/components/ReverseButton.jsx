@@ -21,7 +21,7 @@ export default function ReverseButton({ count, onClick, label = "Reverse practic
     >
       {/* Due reverse cards have no cap, so a long break could stand the
           count at three digits and wrap the tag at phone width. */}
-      <span>{label}: English → Finnish ({count > 99 ? "99+" : count}) →</span>
+      <span>{label}: English → Finnish ({count > 99 ? "99+" : count})</span>
       {!graded && <NotGradedTag />}
     </button>
   );
