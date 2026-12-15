@@ -503,6 +503,32 @@ describe("ReviewStage – reverse practice", () => {
     expect(onStartReverse).toHaveBeenCalled();
   });
 
+  it("labels the ungraded practice pass as not graded, and offers Again and Got it", () => {
+    const onGrade = vi.fn();
+    setup({ isReverse: true, isReversePractice: true, dbWords: [REV], showAnswer: true, onGrade });
+    expect(screen.getByText(/^not graded$/i)).toBeTruthy();
+    expect(screen.queryByText(/^beta$/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hard" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(onGrade.mock.calls).toEqual([[1], [5]]);
+  });
+
+  it("offers another ungraded session when a practice pass is done", () => {
+    const onStartReverse = vi.fn();
+    setup({ isReverse: true, isReversePractice: true, dbWords: [REV], revIdx: 1, reverseCount: 12, reverseGraded: false, onStartReverse });
+    expect(screen.getByText(/practised/i)).toBeTruthy();
+    const button = screen.getByRole("button", { name: /another session/i });
+    expect(button.textContent).toMatch(/not graded/i);
+    fireEvent.click(button);
+    expect(onStartReverse).toHaveBeenCalled();
+  });
+
+  it("offers ungraded practice when a graded pass ends with nothing left to grade", () => {
+    setup({ isReverse: true, dbWords: [REV], revIdx: 1, reverseCount: 12, reverseGraded: false, onStartReverse: vi.fn() });
+    expect(screen.getByRole("button", { name: /another session.*not graded/i })).toBeTruthy();
+  });
+
   it("does not offer another reverse session after a regular review", () => {
     setup({ dbWords: [REV], revIdx: 1, reverseCount: 12, onStartReverse: vi.fn() });
     expect(screen.queryByRole("button", { name: /keep going/i })).toBeNull();

@@ -9,10 +9,14 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
   const [mode, setMode] = useState("due");
   const isRepeat = mode === "repeat";
   const isNewReview = mode === "new";
-  // Reverse practice (app/lib/reverse.js): English → Finnish, graded on the
-  // word's reverse card rather than its forward schedule.
-  const isReverse = mode === "reverse";
-  const scheduleOf = (w) => scheduleIn(w, isReverse);
+  // Reverse practice (app/lib/reverse.js): English → Finnish. "reverse" is
+  // graded on the word's reverse card rather than its forward schedule;
+  // "reverse-practice" is the ungraded pass offered once nothing is left to
+  // grade, and writes nothing. isReverse covers both: they show the same card.
+  const isReversePractice = mode === "reverse-practice";
+  const isReverse = mode === "reverse" || isReversePractice;
+  const isGradedReverse = mode === "reverse";
+  const scheduleOf = (w) => scheduleIn(w, isGradedReverse);
   // Each card's next_review_at as this pass first saw it, moved on only by
   // this pass's own grades. A grade is guarded on this rather than on the live
   // row, because a background refresh (useWords) may have brought in a
@@ -74,6 +78,14 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
     setGrading(false);
   };
 
+  const startReversePractice = (words) => {
+    setMode("reverse-practice");
+    setQueue(words.map((w) => w.id));
+    setRevIdx(0);
+    setShowAnswer(false);
+    setGrading(false);
+  };
+
   const startNewReview = (words) => {
     beginPass(words);
     setMode("new");
@@ -100,8 +112,8 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
       setShowAnswer(false);
       return false;
     }
-    // Repeat writes no schedule; a miss just comes round again.
-    if (isRepeat) {
+    // Neither pass writes a schedule; a miss just comes round again.
+    if (isRepeat || isReversePractice) {
       if (grade < 3) setQueue((q) => [...q, wordId]);
       setRevIdx((i) => i + 1);
       setShowAnswer(false);
@@ -127,7 +139,7 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
         body: JSON.stringify({
           wordId: word.id,
           grade,
-          ...(isReverse && { direction: "reverse" }),
+          ...(isGradedReverse && { direction: "reverse" }),
           expectedNextReviewAt: shownScheduleRef.current.has(word.id) ? shownScheduleRef.current.get(word.id) : scheduleOf(word),
         }),
       });
@@ -149,7 +161,7 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
       if (updated) {
         applySchedule(updated);
         // A card failed here comes back in this pass, guarded on its new schedule.
-        const next = isReverse ? updated.reverse?.next_review_at : updated.next_review_at;
+        const next = isGradedReverse ? updated.reverse?.next_review_at : updated.next_review_at;
         if (next) shownScheduleRef.current.set(wordId, next);
       }
       if (grade < 3 && !isNewReview) setQueue((q) => [...q, wordId]);
@@ -197,8 +209,8 @@ export function useReview({ dbWords, applySchedule, stage, onGradeError, onGrade
   };
 
   return {
-    queue, revIdx, setRevIdx, showAnswer, setShowAnswer, grading, mode, isRepeat, isNewReview, isReverse,
-    startReview, startRepeat, startReverse, startNewReview, gradeWord, removeWordFromQueue, restoreWordInQueue, reset,
+    queue, revIdx, setRevIdx, showAnswer, setShowAnswer, grading, mode, isRepeat, isNewReview, isReverse, isReversePractice,
+    startReview, startRepeat, startReverse, startReversePractice, startNewReview, gradeWord, removeWordFromQueue, restoreWordInQueue, reset,
   };
 }
 

@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   REVERSE_MIN_REVIEW_COUNT,
+  REVERSE_PRACTICE_SIZE,
+  pickReversePractice,
+  reversePracticePool,
+  reverseOffer,
   REVERSE_NEW_PER_DAY,
   isReverseDue,
   pickReversePass,
@@ -124,5 +128,87 @@ describe("pickReversePass", () => {
 
   it("is empty when nothing is due and nothing is eligible", () => {
     expect(pickReversePass([word(1, 0), word(2, 5, { reverse: card(at(HOUR)) })], { now: NOW })).toEqual([]);
+  });
+});
+
+describe("reversePracticePool", () => {
+  it("takes words with a reverse card and words ready for their first", () => {
+    const words = [word(1, 0), word(2, 1), word(3, 2), word(4, 0, { reverse: card(at(HOUR)) })];
+    expect(ids(reversePracticePool(words, NOW))).toEqual([3, 4]);
+  });
+
+  it("takes a card whether or not its reverse schedule is due", () => {
+    const words = [word(1, 5, { reverse: card(at(-HOUR)) }), word(2, 5, { reverse: card(at(HOUR)) })];
+    expect(ids(reversePracticePool(words, NOW))).toEqual([1, 2]);
+  });
+
+  it("holds back a word whose forward card is due, as the graded pass does", () => {
+    const words = [word(1, 5, { next_review_at: at(-HOUR) }), word(2, 5, { next_review_at: at(-HOUR), reverse: card(at(HOUR)) }), word(3, 5)];
+    expect(ids(reversePracticePool(words, NOW))).toEqual([3]);
+    // Held back is not locked: the home screen still says nothing about unlocking.
+    expect(reverseUnlocked(words.slice(0, 2))).toBe(true);
+  });
+});
+
+describe("pickReversePractice", () => {
+  it("caps a pass at the session size", () => {
+    expect(REVERSE_PRACTICE_SIZE).toBe(12);
+    expect(pickReversePractice(many(30), new Set(), { now: NOW })).toHaveLength(12);
+  });
+
+  it("never picks a word reverse practice has not reached", () => {
+    const words = [...many(3), word(99, 1)];
+    expect(ids(pickReversePractice(words, new Set(), { now: NOW }))).toEqual([1, 2, 3]);
+  });
+
+  it("returns nothing when no word qualifies", () => {
+    const seen = new Set();
+    expect(pickReversePractice([word(1, 0), word(2, 1)], seen, { now: NOW })).toEqual([]);
+    expect(seen.size).toBe(0);
+  });
+
+  it("moves on to unseen words in the next session", () => {
+    const words = many(24);
+    const seen = new Set();
+    const first = ids(pickReversePractice(words, seen, { now: NOW }));
+    const second = ids(pickReversePractice(words, seen, { now: NOW }));
+    expect(first.filter((id) => second.includes(id))).toEqual([]);
+    expect(seen.size).toBe(24);
+  });
+
+  it("tops a short last round up from words already seen", () => {
+    const words = many(15);
+    const seen = new Set();
+    const first = ids(pickReversePractice(words, seen, { now: NOW }));
+    const leftOver = ids(words).filter((id) => !first.includes(id));
+    const second = ids(pickReversePractice(words, seen, { now: NOW }));
+    expect(second).toHaveLength(12);
+    expect(new Set(second).size).toBe(12);
+    // The three not drawn the first time are all in.
+    expect(leftOver).toHaveLength(3);
+    for (const id of leftOver) expect(second).toContain(id);
+  });
+
+  it("starts the cycle over once every word has been seen", () => {
+    const words = many(5);
+    const seen = new Set([1, 2, 3, 4, 5]);
+    expect(ids(pickReversePractice(words, seen, { now: NOW }))).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("reverseOffer", () => {
+  it("offers the graded pass while it has cards", () => {
+    const words = [word(1, 5, { reverse: card(at(-HOUR)) }), word(2, 5, { reverse: card(at(HOUR)) })];
+    expect(reverseOffer(words, NOW)).toEqual({ graded: true, count: 1 });
+  });
+
+  it("falls back to ungraded practice once nothing is left to grade", () => {
+    // Nothing due, and today's new cards used up.
+    const words = many(15, { reverse: card(at(HOUR), at(-HOUR)) });
+    expect(reverseOffer(words, NOW)).toEqual({ graded: false, count: REVERSE_PRACTICE_SIZE });
+  });
+
+  it("offers nothing before reverse practice is unlocked", () => {
+    expect(reverseOffer([word(1, 0), word(2, 1)], NOW)).toEqual({ graded: false, count: 0 });
   });
 });

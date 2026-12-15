@@ -344,6 +344,42 @@ describe("page with a signed-in user", () => {
     expect(screen.getByRole("alert").textContent).toContain("Couldn't confirm that answer was saved");
   });
 
+  describe("reverse practice", () => {
+    // Forward card well ahead, so neither the due review nor the sibling rule
+    // comes into it; two passes in a row unlocks reverse practice.
+    const AHEAD = "2999-01-01T00:00:00.000Z";
+    const UNLOCKED = { ...WORD, review_count: 2, next_review_at: AHEAD };
+    const reverseCalls = (fetchMock) => fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/reviews"));
+
+    it("starts the graded pass while there is a card to grade, and grades it", async () => {
+      const fetchMock = mockApi({ words: [{ ...UNLOCKED, reverse: null }] });
+      render(<Luku />);
+
+      const button = await screen.findByRole("button", { name: /Reverse practice.*\(1\)/ });
+      expect(button.textContent).toMatch(/beta/);
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Easy" })); });
+
+      expect(JSON.parse(reverseCalls(fetchMock)[0][1].body)).toMatchObject({ wordId: 1, direction: "reverse", expectedNextReviewAt: null });
+    });
+
+    it("falls back to the ungraded pass once nothing is left to grade, and writes nothing", async () => {
+      // Its reverse card is days out, so the graded pass is empty.
+      const fetchMock = mockApi({ words: [{ ...UNLOCKED, reverse: { next_review_at: AHEAD, created_at: "2020-01-01T00:00:00.000Z" } }] });
+      render(<Luku />);
+
+      const button = await screen.findByRole("button", { name: /Reverse practice.*\(1\)/ });
+      expect(button.textContent).toMatch(/not graded/);
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Got it" })); });
+
+      expect(reverseCalls(fetchMock)).toEqual([]);
+      expect(screen.getByText(/Practised/)).toBeTruthy();
+    });
+  });
+
   it("says so when a graded card is not saved", async () => {
     // Without this the card simply does not advance, which reads as a button
     // that did nothing.

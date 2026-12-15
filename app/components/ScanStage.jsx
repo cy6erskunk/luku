@@ -33,16 +33,17 @@ const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "up
 
 // Stand-ins for the tallest each review state gets, with counts wide enough
 // that the real ones wrap no further than these do. The reverse count shows
-// "99+" past 99 (ReverseButton), which 100 stands in for; a wider stand-in
-// would wrap the beta tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
+// "99+" past 99 (ReverseButton), which 100 stands in for, and the stand-in
+// carries the wider of the two tags ("not graded", not "beta"); a wider
+// stand-in would wrap the tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
 // needs none of its own: it only ever replaces the reverse button, which is
 // taller at every width (the button wraps to more rows than the line does).
 const SIZERS = [
-  { dueCount: 888, repeatCount: 0, reverseCount: 100 },
-  { dueCount: 0, repeatCount: 888, reverseCount: 100 },
+  { dueCount: 888, repeatCount: 0, reverseCount: 100, reverseGraded: false },
+  { dueCount: 0, repeatCount: 888, reverseCount: 100, reverseGraded: false },
 ];
 
-function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, onStartReverse, reverseLocked = false }) {
+function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, reverseGraded = true, onStartReverse, reverseLocked = false }) {
   return (<>
     <div style={sectionLabel}>Review</div>
     {dueCount > 0 && (<>
@@ -64,7 +65,7 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
         with review: due and repeat can both be empty while words are
         eligible, when every due word was added this session. */}
     {reverseCount > 0 && (
-      <ReverseButton count={reverseCount} onClick={onStartReverse} style={{ width: "100%", marginTop: dueCount > 0 || repeatCount > 0 ? 10 : 0 }} />
+      <ReverseButton count={reverseCount} graded={reverseGraded} onClick={onStartReverse} style={{ width: "100%", marginTop: dueCount > 0 || repeatCount > 0 ? 10 : 0 }} />
     )}
     {/* In the button's place, so a new reader knows it is coming rather than
         missing. Due or repeat is always above it: with neither, and nothing
@@ -77,7 +78,7 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
   </>);
 }
 
-export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseUnlocked = false, onStartReverse }) {
+export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseGraded = true, reverseUnlocked = false, onStartReverse }) {
   const [dragOver, setDragOver] = useState(false);
   // dragenter/dragleave fire for every child crossed, and Safari reports no
   // relatedTarget on dragleave, so the highlight follows a count of entries.
@@ -209,7 +210,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
                 <ReviewContent
                   dueCount={dueWords.length} onStartReview={onStartReview}
                   repeatCount={repeatWords.length} onStartRepeat={onStartRepeat}
-                  reverseCount={showReverse ? reverseCount : 0} onStartReverse={onStartReverse}
+                  reverseCount={showReverse ? reverseCount : 0} reverseGraded={reverseGraded} onStartReverse={onStartReverse}
                   reverseLocked={!reverseUnlocked && !!onStartReverse}
                 />
               ) : (<>
