@@ -461,10 +461,11 @@ describe("ReviewStage – reverse practice", () => {
     expect(screen.queryByText("Hän juoksee kotiin.")).toBeNull();
   });
 
-  it("is labelled as a beta", () => {
+  it("is labelled as reverse practice, with no tag", () => {
     setup({ isReverse: true, dbWords: [REV] });
     expect(screen.getByText("Reverse practice")).toBeTruthy();
-    expect(screen.getByText(/^beta$/i)).toBeTruthy();
+    expect(screen.queryByText(/^beta$/i)).toBeNull();
+    expect(screen.queryByText(/^not graded$/i)).toBeNull();
   });
 
   it("answers with the Finnish word, its example and the forms seen", () => {

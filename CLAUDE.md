@@ -48,7 +48,7 @@ app/
 │   ├── ScanStage.jsx           # Stage 0 — home: review entry points first, then a compact scan section; crop UI
 │   ├── ReadStage.jsx           # Stage 1 — tappable text + TranslationPopup
 │   ├── ReviewStage.jsx         # Stage 2 — flashcard review (also the reverse pass)
-│   ├── ReverseButton.jsx       # Entry point for reverse practice: "beta" when graded, "not graded" for practice
+│   ├── ReverseButton.jsx       # Entry point for reverse practice: untagged when graded, "not graded" for practice
 │   ├── ExamplePicker.jsx       # Answer-side popup: request / accept / reject a new example
 │   ├── TranslationPopup.jsx    # Absolutely-positioned word popup (inside ReadStage)
 │   ├── WordList.jsx            # Full word-list overlay (all stages)

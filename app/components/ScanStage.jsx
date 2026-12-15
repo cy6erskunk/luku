@@ -34,7 +34,7 @@ const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "up
 // Stand-ins for the tallest each review state gets, with counts wide enough
 // that the real ones wrap no further than these do. The reverse count shows
 // "99+" past 99 (ReverseButton), which 100 stands in for, and the stand-in
-// carries the wider of the two tags ("not graded", not "beta"); a wider
+// carries the "not graded" tag the ungraded pass shows; a wider
 // stand-in would wrap the tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
 // needs none of its own: it only ever replaces the reverse button, which is
 // taller at every width (the button wraps to more rows than the line does).
