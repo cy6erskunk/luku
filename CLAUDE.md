@@ -523,6 +523,15 @@ its webhook registered (`npm run telegram:webhook -- <url>`; `npm run
 telegram:status` shows what is currently registered) and a trigger for the
 reminder cron.
 
+Functions are pinned to `lhr1` (London) in `vercel.json`, next to the Neon
+database (`aws-eu-west-2`). The HTTP driver makes one request per query, and a
+session check calls Neon Auth whenever its 5-minute session cookie has lapsed,
+so a function in Vercel's default `iad1` crossed the Atlantic on each of
+those. Warm API requests measured from Stockholm took about 260 ms there and
+roughly half that from `lhr1`. If the database ever moves, move this with it.
+The `x-vercel-id` response header names the region a request ran in
+(`<edge>::<function region>::<id>`).
+
 The reminder cron is triggered by a Val Town scheduled val
 (`scripts/valtown-reminder-cron.ts`), which needs `LUKU_APP_URL` and
 `TELEGRAM_CRON_SECRET` set in the Val Town account. **Do not move this back to a
