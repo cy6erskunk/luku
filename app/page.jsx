@@ -12,6 +12,7 @@ import WordList from "./components/WordList.jsx";
 import TelegramConnect from "./components/TelegramConnect.jsx";
 import McpConnect from "./components/McpConnect.jsx";
 import LukuLogo from "./components/LukuLogo.jsx";
+import LoadingSkeleton from "./components/LoadingSkeleton.jsx";
 import Notice from "./components/Notice.jsx";
 import HeaderMenu from "./components/HeaderMenu.jsx";
 import ScanStage from "./components/ScanStage.jsx";
@@ -25,14 +26,6 @@ import { useReview } from "./hooks/useReview.js";
 import { useImageProcessing } from "./hooks/useImageProcessing.js";
 
 const D = "#0f1117";
-
-function Loading() {
-  return (
-    <div style={{ minHeight: "100vh", background: D, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ color: "#4a7c9e", fontFamily: "Georgia,serif", fontSize: 14 }}>Loading…</div>
-    </div>
-  );
-}
 
 /**
  * The auth gate, and nothing else.
@@ -48,7 +41,7 @@ export default function Luku() {
   const authSession = authClient.useSession();
   const user = authSession.data?.user ?? null;
 
-  if (authSession.isPending) return <Loading />;
+  if (authSession.isPending) return <LoadingSkeleton />;
   if (!user) return <SignIn />;
   return <LukuApp key={user.id} user={user} />;
 }
@@ -141,7 +134,7 @@ function LukuApp({ user }) {
   // key: someone who already has one is not waiting on an answer that cannot
   // change what they see, and blocking them on a network round-trip would put
   // a spinner in front of every visit.
-  if (checkingServerKey && !savedKey) return <Loading />;
+  if (checkingServerKey && !savedKey) return <LoadingSkeleton />;
   if (changingKey || !effectiveKey) {
     return (
       <ApiKeyScreen

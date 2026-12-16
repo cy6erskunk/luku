@@ -58,6 +58,7 @@ app/
 │   ├── HeaderMenu.jsx          # Header overflow menu (Telegram / MCP / key / sign out)
 │   ├── Notice.jsx              # One-line banner for a write that did not land
 │   ├── SignIn.jsx              # Auth screen
+│   ├── LoadingSkeleton.jsx     # First screen while sign-in is checked: blank for 200 ms, then a home-shaped skeleton
 │   └── LukuLogo.jsx            # SVG logo
 └── api/
     ├── claude/route.js         # Server proxy for Anthropic API
