@@ -7,12 +7,24 @@ Photograph a Finnish text, tap any word to get its translation and dictionary fo
 1. Push this folder to a GitHub repo
 2. Go to [vercel.com](https://vercel.com) → New Project → import your repo
 3. Add the Neon integration, which provides `DATABASE_URL` and the Neon Auth
-   variables, then run `db/schema.sql` once in the Neon SQL editor
-4. Add `NEON_AUTH_COOKIE_SECRET` (`openssl rand -base64 32`) unless the
+   variables, then run `db/schema.sql` once in the Neon SQL editor. When it
+   asks for a region, pick the one nearest the people who will use the app
+4. Set `regions` in [`vercel.json`](vercel.json) to the Vercel region in the
+   same place as that database — this repository's says `lhr1` because its
+   database is `aws-eu-west-2` (London); `aws-us-east-1` pairs with `iad1`.
+   Compare [Neon's regions](https://neon.com/docs/introduction/regions) with
+   [Vercel's](https://vercel.com/docs/regions). Loading the word list,
+   grading a card and checking a lapsed session each call the database or
+   Neon Auth, so a function an ocean away pays a round trip across it every
+   time: warm API requests that take over 200 ms are the sign. Once
+   deployed, the `x-vercel-id` response header reads
+   `<edge>::<function region>::<id>`, which shows where a request actually
+   ran. Hobby allows one region, which is all this needs
+5. Add `NEON_AUTH_COOKIE_SECRET` (`openssl rand -base64 32`) unless the
    integration already set it. Without it sign-in says "Sign-in is
    unavailable right now", and the deployment's logs (and Sentry) say
    "cookies.secret must be at least 32 characters long"
-5. Click Deploy
+6. Click Deploy
 
 See `.env.local.example` for the full list of variables.
 
