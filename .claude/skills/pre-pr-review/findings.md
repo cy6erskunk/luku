@@ -554,3 +554,15 @@ Missed because: the write was correctly made non-fatal, which looked like
 enough; its latency was not considered.
 Check: a write whose failure the reply ignores — does the reply also not wait
 for it (`after()` on the web)?
+
+## F47 — A delayed indicator remounted by the next loading gate
+PR (this branch, loading skeleton) · self-review · UI state · fixed · open
+What happened: the skeleton waits 200 ms before drawing, and two gates render
+it in turn (sign-in in `Luku`, then the server-key probe in `LukuApp`). Each
+is a fresh mount, so for a reader with no saved key the skeleton blinked out
+for the delay between them. It now starts drawn once drawn in the page load.
+Missed because: each call site was right on its own; nobody traced the two
+loading screens as one sequence.
+Check: a component with mount-time state (a delay, an animation, a timer)
+rendered from more than one place — can those places follow each other, and
+does the remount reset something the reader can see?
