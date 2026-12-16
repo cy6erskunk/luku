@@ -15,6 +15,13 @@ const bar = { background: "rgba(255,255,255,0.06)", borderRadius: 12, animation:
 const label = { ...bar, width: 56, height: 10, borderRadius: 4, marginBottom: 8 };
 const hidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
+// Two loading screens can follow each other — sign-in in `Luku`, then the
+// server-key probe in `LukuApp` for a reader with no saved key — and each is
+// a fresh mount. Once the skeleton has been drawn in this page load, a later
+// one starts drawn, or the reader would see it blink out for the delay.
+// Nothing account-specific is held, so it may outlive the auth gate.
+let drawnThisLoad = false;
+
 /**
  * The first screen, shown while sign-in is checked. Shaped like the home
  * screen a returning reader lands on: the header matches LukuApp's, so the
@@ -25,12 +32,13 @@ const hidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", 
  * "Loading…" at once; only the drawing waits for the delay.
  */
 export default function LoadingSkeleton() {
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(() => drawnThisLoad);
 
   useEffect(() => {
-    const t = setTimeout(() => setShown(true), SKELETON_DELAY_MS);
+    if (shown) return undefined;
+    const t = setTimeout(() => { drawnThisLoad = true; setShown(true); }, SKELETON_DELAY_MS);
     return () => clearTimeout(t);
-  }, []);
+  }, [shown]);
 
   return (
     <div role="status" style={{ minHeight: "100vh", background: D, color: "#e8e0d5", fontFamily: "Georgia,serif" }}>
