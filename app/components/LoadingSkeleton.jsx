@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import LukuLogo from "./LukuLogo.jsx";
+import BrandMark from "./BrandMark.jsx";
+import { headerBar } from "../lib/styles.js";
 
 /**
  * How long the first screen stays plain before the skeleton appears. Most
@@ -24,9 +25,9 @@ let drawnThisLoad = false;
 
 /**
  * The first screen, shown while sign-in is checked. Shaped like the home
- * screen a returning reader lands on: the header matches LukuApp's, so the
- * logo does not move when the app replaces it, and the blocks stand where
- * the Review and Scan sections will be.
+ * screen a returning reader lands on: the header is LukuApp's own BrandMark
+ * and header bar, so the logo does not move when the app replaces it, and
+ * the blocks stand where the Review and Scan sections will be.
  *
  * The status text is there from the start, so a screen reader hears
  * "Loading…" at once; only the drawing waits for the delay.
@@ -45,12 +46,8 @@ export default function LoadingSkeleton() {
       <span style={hidden}>Loading…</span>
       {shown && (
         <div aria-hidden="true" data-testid="loading-skeleton">
-          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "16px 20px", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-            <LukuLogo size={32} />
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>Luku</div>
-              <div className="luku-tagline" style={{ fontSize: 9, color: "#555", letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap" }}>AI Finnish Reader</div>
-            </div>
+          <div style={headerBar}>
+            <BrandMark />
           </div>
           <div style={{ padding: "28px 20px 36px", display: "flex", justifyContent: "center" }}>
             <div style={{ width: "100%", maxWidth: 400 }}>
@@ -72,9 +69,6 @@ export default function LoadingSkeleton() {
       )}
       <style>{`
         @keyframes luku-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-        /* LukuApp hides its tagline on a phone; the same rule here keeps the
-           name from shifting when the app replaces the skeleton. */
-        @media (max-width: 460px) { .luku-tagline { display: none; } }
         @media (prefers-reduced-motion: reduce) {
           [data-testid="loading-skeleton"] * { animation: none !important; }
         }

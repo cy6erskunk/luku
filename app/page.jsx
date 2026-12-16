@@ -11,7 +11,8 @@ import ApiKeyScreen from "./components/ApiKeyScreen.jsx";
 import WordList from "./components/WordList.jsx";
 import TelegramConnect from "./components/TelegramConnect.jsx";
 import McpConnect from "./components/McpConnect.jsx";
-import LukuLogo from "./components/LukuLogo.jsx";
+import BrandMark from "./components/BrandMark.jsx";
+import { headerBar } from "./lib/styles.js";
 import LoadingSkeleton from "./components/LoadingSkeleton.jsx";
 import Notice from "./components/Notice.jsx";
 import HeaderMenu from "./components/HeaderMenu.jsx";
@@ -530,14 +531,8 @@ function LukuApp({ user }) {
     <div style={{ minHeight: "100vh", background: D, color: "#e8e0d5", fontFamily: "Georgia,serif" }} onClick={() => setPopup(null)}>
 
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "16px 20px", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-        <div onClick={(e) => { e.stopPropagation(); setStage(0); image.reset(); }} style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", minWidth: 0, flexShrink: 0 }}>
-          <LukuLogo size={32} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 600 }}>Luku</div>
-            <div className="luku-tagline" style={{ fontSize: 9, color: "#555", letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap" }}>AI Finnish Reader</div>
-          </div>
-        </div>
+      <div style={{ ...headerBar, justifyContent: "space-between" }}>
+        <BrandMark onClick={(e) => { e.stopPropagation(); setStage(0); image.reset(); }} />
         <div className="luku-steps" style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
           {["Scan", "Read", "Review"].map((l, i) => (
             <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -651,10 +646,9 @@ function LukuApp({ user }) {
         @keyframes fadeUp { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         /* The header carries a logo, a stage indicator, word-count chips and
-           the menu; on a phone the first two give way so the chips and the
-           menu never collide. */
+           the menu; on a phone the tagline (BrandMark's own rule) and the
+           stage indicator give way so the chips and the menu never collide. */
         @media (max-width: 460px) {
-          .luku-tagline { display: none; }
           .luku-step-line { width: 8px !important; }
         }
         @media (max-width: 400px) {
