@@ -3,7 +3,7 @@ import { Bp, Bg } from "../lib/styles.js";
 import { plural } from "../../lib/shared/plural.js";
 import { wordForms } from "../lib/utils.js";
 import ExamplePicker from "./ExamplePicker.jsx";
-import ReverseButton, { BetaTag, NotGradedTag } from "./ReverseButton.jsx";
+import ReverseButton, { NotGradedTag } from "./ReverseButton.jsx";
 
 const POS_CLR = { verb: "#7a9e7e", noun: "#9e8a7a", adjective: "#7a8a9e", adverb: "#9e7a9e" };
 const EXAMPLE_STYLE = { fontSize: 13, color: "#6b645e", fontStyle: "italic" };
@@ -220,7 +220,7 @@ export default function ReviewStage({
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ fontSize: 16, fontWeight: 400 }}>{heading}</div>
-          {isReverse && (isReversePractice ? <NotGradedTag /> : <BetaTag />)}
+          {isReversePractice && <NotGradedTag />}
           {isRepeat && <div style={{ fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: "#6a9ebe", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.25)", borderRadius: 10, padding: "2px 7px", fontFamily: "monospace" }}>no schedule update</div>}
           {/* Not a gate: the word was written to the database the moment it
               was added, and this pass is only an offer to undo. The bucket

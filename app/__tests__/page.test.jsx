@@ -356,7 +356,7 @@ describe("page with a signed-in user", () => {
       render(<Luku />);
 
       const button = await screen.findByRole("button", { name: /Reverse practice.*\(1\)/ });
-      expect(button.textContent).toMatch(/beta/);
+      expect(button.textContent).not.toMatch(/beta|not graded/);
       fireEvent.click(button);
       fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Easy" })); });

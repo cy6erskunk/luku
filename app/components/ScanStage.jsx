@@ -34,7 +34,7 @@ const sectionLabel = { fontSize: 10, letterSpacing: "0.15em", textTransform: "up
 // Stand-ins for the tallest each review state gets, with counts wide enough
 // that the real ones wrap no further than these do. The reverse count shows
 // "99+" past 99 (ReverseButton), which 100 stands in for, and the stand-in
-// carries the wider of the two tags ("not graded", not "beta"); a wider
+// carries the "not graded" tag the ungraded pass shows; a wider
 // stand-in would wrap the tag onto its own row at phone width and pad every state for nothing. The reverse-locked line
 // needs none of its own: it only ever replaces the reverse button, which is
 // taller at every width (the button wraps to more rows than the line does).
@@ -51,14 +51,14 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
         {dueCount} {plural(dueCount, "word", "words")} due
       </h2>
       <button onClick={onStartReview} style={{ ...Bp, width: "100%", padding: "16px 18px", fontSize: 16 }}>
-        Review {dueCount} due {plural(dueCount, "word", "words")} →
+        Review {dueCount} due {plural(dueCount, "word", "words")}
       </button>
     </>)}
     {dueCount === 0 && repeatCount > 0 && (<>
       <h2 style={{ fontSize: 22, fontWeight: 400, margin: "0 0 4px" }}>All caught up</h2>
       <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>Nothing is due right now. Extra practice doesn&apos;t change the schedule.</p>
       <button onClick={onStartRepeat} style={{ ...Bg, width: "100%", borderColor: "rgba(74,124,158,0.3)", color: "#6a9ebe" }}>
-        Repeat {repeatCount} {plural(repeatCount, "word", "words")} →
+        Repeat {repeatCount} {plural(repeatCount, "word", "words")}
       </button>
     </>)}
     {/* Shown whenever a pass can be drawn, as before this screen led

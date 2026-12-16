@@ -39,7 +39,7 @@ export default function ApiKeyScreen({ onSave, onSkip, onUseServerKey, stage = 0
           disabled={!isValid}
           style={{ ...Bp, width: "100%", opacity: isValid ? 1 : 0.4 }}
         >
-          {stage > 0 ? "Save key & continue →" : "Start reading →"}
+          {stage > 0 ? "Save key & continue" : "Start reading"}
         </button>
         {serverKey && (
           <button onClick={onUseServerKey} style={{ ...Bg, width: "100%", marginTop: 8 }}>

@@ -2,12 +2,6 @@ import { Bg } from "../lib/styles.js";
 
 const TAG_STYLE = { fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: "#9e8a7a", background: "rgba(158,138,122,0.12)", border: "1px solid rgba(158,138,122,0.3)", borderRadius: 10, padding: "2px 7px", fontFamily: "monospace", whiteSpace: "nowrap" };
 
-// The tag a graded reverse pass carries: reverse cards are graded on a
-// schedule of their own, newer than the forward one.
-export function BetaTag() {
-  return <span style={TAG_STYLE}>beta</span>;
-}
-
 // The tag the ungraded practice pass carries, so nobody reads a pass that
 // writes nothing as progress on the schedule.
 export function NotGradedTag() {
@@ -27,8 +21,8 @@ export default function ReverseButton({ count, onClick, label = "Reverse practic
     >
       {/* Due reverse cards have no cap, so a long break could stand the
           count at three digits and wrap the tag at phone width. */}
-      <span>{label}: English → Finnish ({count > 99 ? "99+" : count}) →</span>
-      {graded ? <BetaTag /> : <NotGradedTag />}
+      <span>{label}: English → Finnish ({count > 99 ? "99+" : count})</span>
+      {!graded && <NotGradedTag />}
     </button>
   );
 }
