@@ -58,6 +58,8 @@ app/
 │   ├── HeaderMenu.jsx          # Header overflow menu (Telegram / MCP / key / sign out)
 │   ├── Notice.jsx              # One-line banner for a write that did not land
 │   ├── SignIn.jsx              # Auth screen
+│   ├── LoadingSkeleton.jsx     # First screen while sign-in is checked: blank for 200 ms, then a home-shaped skeleton
+│   ├── BrandMark.jsx           # Header logo, name and tagline; shared by LukuApp's header and LoadingSkeleton
 │   └── LukuLogo.jsx            # SVG logo
 └── api/
     ├── claude/route.js         # Server proxy for Anthropic API
@@ -155,7 +157,7 @@ Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`,
 | `findExistingWord()` (`utils.js`) | Case-insensitive match on a base form or any recorded inflection |
 | `savedWordEntry()` (`utils.js`) | Shapes a saved word into popup fields, so tapping a word already on the list shows its stored translation immediately — while the form lookup runs, or without an API key at all |
 | `reportClientError()` (`report.js`) | Sends a browser-side failure to Sentry, which `onRequestError` cannot see; skipped while actually offline |
-| `Bp` / `Bg` (`styles.js`) | Shared primary and ghost button styles |
+| `Bp` / `Bg` (`styles.js`) | Shared primary and ghost button styles; `headerBar` is the header strip LukuApp and the loading skeleton share |
 | `authClient` (`authClient.js`) | Neon Auth browser client |
 
 ### Reverse cards
@@ -407,7 +409,7 @@ what matters when changing it:
 - Primary color gradient: `#4a7c9e` → `#2d5a7a`
 - Part-of-speech colors: verb=green, noun=warm, adjective=blue, adverb=purple
 - All styles are inline objects (no CSS files or CSS-in-JS library)
-- Two shared button style objects (`Bp` = primary, `Bg` = ghost) are imported from `app/lib/styles.js`
+- Two shared button style objects (`Bp` = primary, `Bg` = ghost) are imported from `app/lib/styles.js`, beside `headerBar`
 
 ## Common Patterns
 
