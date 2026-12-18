@@ -277,6 +277,12 @@ function LukuApp({ user }) {
     setStage(2);
   };
 
+  // Home without discarding the scan: the same as tapping the logo.
+  const handleGoHome = () => {
+    setStage(0);
+    image.reset();
+  };
+
   const handleScanAnother = () => {
     scanIdRef.current++;
     setStage(0);
@@ -532,7 +538,7 @@ function LukuApp({ user }) {
 
       {/* Header */}
       <div style={{ ...headerBar, justifyContent: "space-between" }}>
-        <BrandMark onClick={(e) => { e.stopPropagation(); setStage(0); image.reset(); }} />
+        <BrandMark onClick={(e) => { e.stopPropagation(); handleGoHome(); }} />
         <div className="luku-steps" style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
           {["Scan", "Read", "Review"].map((l, i) => (
             <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -607,6 +613,7 @@ function LukuApp({ user }) {
           preexistingNewIds={preexistingNewIds}
           deletingIds={deletingIds}
           onScanAnother={handleScanAnother}
+          onGoHome={handleGoHome}
           dueWords={dueWords}
           onStartReview={handleStartReview}
           repeatWords={repeatWords}

@@ -77,6 +77,15 @@ describe("ReviewStage – session complete", () => {
     fireEvent.click(screen.getByRole("button", { name: /scan another page/i }));
     expect(onScanAnother).toHaveBeenCalled();
   });
+
+  it("calls onGoHome, not onScanAnother, when Back to Home is clicked", () => {
+    const onScanAnother = vi.fn();
+    const onGoHome = vi.fn();
+    setup({ queue: [1], revIdx: 1, onScanAnother, onGoHome });
+    fireEvent.click(screen.getByRole("button", { name: /back to home/i }));
+    expect(onGoHome).toHaveBeenCalled();
+    expect(onScanAnother).not.toHaveBeenCalled();
+  });
 });
 
 describe("ReviewStage – card in progress", () => {

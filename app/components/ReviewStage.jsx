@@ -79,7 +79,7 @@ function ReverseCard({ w, forms, showAnswer, revealed, onReveal }) {
 export default function ReviewStage({
   queue, revIdx, showAnswer, setShowAnswer, grading,
   dbWords, loadingWords,
-  onGrade, onScanAnother, onRemoveNew, onKeepNew, onAgainNew,
+  onGrade, onScanAnother, onGoHome, onRemoveNew, onKeepNew, onAgainNew,
   isRepeat, isNewReview, isReverse, isReversePractice = false,
   reverseCount, reverseGraded = true, onStartReverse,
   repeatWords, onStartRepeat,
@@ -197,6 +197,9 @@ export default function ReviewStage({
             <ReverseButton count={reverseCount} onClick={onStartReverse} graded={reverseGraded} label={reverseGraded ? "Keep going" : "Another session"} style={{ width: "100%", marginBottom: 10 }} />
           )}
           <button onClick={onScanAnother} style={{ ...(isNewReview && dueRemaining > 0 ? Bg : Bp), width: "100%", marginBottom: 10 }}>📸 Scan Another Page</button>
+          {onGoHome && (
+            <button onClick={onGoHome} style={{ ...Bg, width: "100%" }}>← Back to Home</button>
+          )}
         </div>
       </div>
     );
