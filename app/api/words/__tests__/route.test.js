@@ -492,6 +492,8 @@ describe("PATCH /api/words – labels", () => {
     ["a non-array", { id: 7, addLabels: "Food" }],
     ["the same label added and removed", { id: 7, addLabels: ["Food"], removeLabels: ["FOOD"] }],
     ["an example change alongside", { ...BODY, example: "Minä juoksin." }],
+    ["a null body", null],
+    ["a string body", "Food"],
   ])("rejects %s without touching the database", async (_label, body) => {
     const res = await PATCH(postRequest(body));
 

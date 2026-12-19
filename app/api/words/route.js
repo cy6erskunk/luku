@@ -191,6 +191,8 @@ export async function PATCH(request) {
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
+  // `in` throws on a primitive, which would answer a malformed body with a 500.
+  if (body == null || typeof body !== "object") return Response.json({ error: "Invalid body" }, { status: 400 });
   const labelEdit = "addLabels" in body || "removeLabels" in body;
   if (labelEdit && ("example" in body || "example_translation" in body)) {
     return Response.json({ error: "Change the example and the labels separately" }, { status: 400 });
