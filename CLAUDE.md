@@ -37,7 +37,7 @@ npm test       # Run test suite (Vitest)
 ```
 app/
 ├── page.jsx                    # Root orchestrator — composes hooks and stage components
-├── layout.jsx                  # Root layout (metadata, lang="fi")
+├── layout.jsx                  # Root layout (metadata, lang="fi", Vercel Web Analytics)
 ├── hooks/
 │   ├── useApiKey.js            # Saved API key, in per-account localStorage
 │   ├── useSession.js           # Per-scan translation session, in per-account localStorage
@@ -58,6 +58,7 @@ app/
 │   ├── HeaderMenu.jsx          # Header overflow menu (Telegram / MCP / key / sign out)
 │   ├── Notice.jsx              # One-line banner for a write that did not land
 │   ├── SignIn.jsx              # Auth screen
+│   ├── WebAnalytics.jsx        # Vercel Web Analytics, with query strings stripped (the OAuth request rides in one)
 │   ├── LoadingSkeleton.jsx     # First screen while sign-in is checked: blank for 200 ms, then a home-shaped skeleton
 │   ├── BrandMark.jsx           # Header logo, name and tagline; shared by LukuApp's header and LoadingSkeleton
 │   └── LukuLogo.jsx            # SVG logo

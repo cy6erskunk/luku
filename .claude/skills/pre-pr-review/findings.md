@@ -566,3 +566,15 @@ loading screens as one sequence.
 Check: a component with mount-time state (a delay, an animation, a timer)
 rendered from more than one place — can those places follow each other, and
 does the remount reset something the reader can see?
+
+## F48 — A third-party script sent the whole page URL, query string included
+PR (this branch, Vercel Web Analytics) · self-review · dependencies / privacy · fixed · open
+What happened: `<Analytics />` reports each page's full `url`, and the OAuth
+consent and login screens carry the signed authorization request (`client_id`,
+`redirect_uri`, `state`, `sig`) in their query string. A `beforeSend` now
+strips query and hash; no page is told apart by its query.
+Missed because: adding the component is a two-line change, and what it
+collects was not asked about.
+Check: a script or SDK that reports page loads, errors or traces — which
+routes put something in the URL (a query, a hash, a path segment) that should
+not leave for that vendor, and is it redacted before sending?
