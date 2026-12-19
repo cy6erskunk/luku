@@ -45,6 +45,9 @@ export default function WordList({ words, onClose, onDelete, onSetLabels, onRena
     return () => { mounted.current = false; };
   }, []);
 
+  const handleBackdropClick = () => { setPendingId(null); onClose(); };
+  const panelRef = useDialog(handleBackdropClick);
+
   // Focus goes back to whatever opened a label tool once it closes, after
   // the render that removes the tool: the opener is not on screen until then.
   const panelRefs = useRef(new Map());
@@ -54,18 +57,16 @@ export default function WordList({ words, onClose, onDelete, onSetLabels, onRena
     if (key == null) return;
     const el = panelRefs.current.get(key);
     // Disabled while a label write is out, and a disabled button cannot take
-    // focus: wait for the render that enables it. Gone altogether (the last
-    // label deleted takes the filter row with it), give up rather than jump
-    // there whenever it next appears.
+    // focus: wait for the render that enables it. Gone altogether (a row the
+    // filter no longer shows, or the filter row with the last label), the
+    // panel takes it, so focus stays inside the dialog rather than on <body>.
     if (el?.disabled) return;
-    el?.focus();
+    (el ?? panelRef.current)?.focus();
     focusAfterRef.current = null;
   });
   const refFor = (key) => (el) => { if (el) panelRefs.current.set(key, el); else panelRefs.current.delete(key); };
   const closeTool = (focusKey) => { focusAfterRef.current = focusKey; setEditing(null); };
 
-  const handleBackdropClick = () => { setPendingId(null); onClose(); };
-  const panelRef = useDialog(handleBackdropClick);
   const handlePanelClick = () => setPendingId(null);
 
   const labels = allLabels(words);

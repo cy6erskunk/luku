@@ -940,6 +940,26 @@ describe("labelling words while reading", () => {
     await act(async () => { for (const p of patches) p({ ok: true, status: 200, json: () => Promise.resolve({ word: { id: 0, labels: [] } }) }); });
   });
 
+  it("follows a rename of the label in use, and drops it once removed everywhere", async () => {
+    // Left behind, the old name came back with the next word added.
+    stubFetch({ words: [{ ...KOIRA, labels: ["Chapter 3"] }] });
+    render(<Luku />);
+    await scan();
+    fireEvent.click(await screen.findByRole("button", { name: "1 words" }));
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 3, labels: ["Luku 3"] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Chapter 3 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename “Chapter 3”" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Luku 3" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rename" })); });
+    expect(localStorage.getItem("luku_active_label:u1")).toBe("Luku 3");
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 3, labels: [] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Remove label" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove label" })); });
+    expect(localStorage.getItem("luku_active_label:u1")).toBeNull();
+  });
+
   it("says so when labelling a saved word did not land", async () => {
     stubFetch({ words: [KOIRA], patch: failed });
     render(<Luku />);

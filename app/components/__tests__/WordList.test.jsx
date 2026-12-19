@@ -243,6 +243,27 @@ describe("WordList – labels", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("keeps focus inside the list when the row it would return to is filtered away", async () => {
+    // As in the app: the word list takes the server's labels before the
+    // write resolves, so the row has left the filtered view by the time focus
+    // is placed, and the chip's button went with the label.
+    let finish;
+    const handlers = { onClose: vi.fn(), onDelete: vi.fn(), onSetLabels: vi.fn(() => new Promise((r) => { finish = r; })), onRenameLabel: vi.fn(), onDeleteLabel: vi.fn() };
+    const view = render(<WordList words={LABELLED} {...handlers} />);
+    fireEvent.click(screen.getByRole("button", { name: "Chapter 3 2" }));
+    const chip = screen.getByRole("button", { name: "Remove label Chapter 3 from koira" });
+    chip.focus();
+    fireEvent.click(chip);
+    view.rerender(<WordList words={LABELLED.map((w) => w.id === 2 ? { ...w, labels: ["Animals"] } : w)} {...handlers} />);
+    await act(async () => { finish(true); });
+
+    // Still filtered to the label juosta carries; koira has left the view.
+    expect(screen.queryByText("koira")).toBeNull();
+
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+  });
+
   it("removes a label from one word", async () => {
     const { onSetLabels } = labelSetup();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove label Animals from koira" })); });

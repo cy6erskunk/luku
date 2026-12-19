@@ -26,7 +26,7 @@ import { useWords } from "./hooks/useWords.js";
 import { useReview } from "./hooks/useReview.js";
 import { useImageProcessing } from "./hooks/useImageProcessing.js";
 import { useActiveLabel } from "./hooks/useActiveLabel.js";
-import { allLabels, hasLabel } from "../lib/shared/labels.js";
+import { allLabels, hasLabel, sameLabel } from "../lib/shared/labels.js";
 
 const D = "#0f1117";
 
@@ -490,8 +490,16 @@ function LukuApp({ user }) {
     catch (e) { reportClientError(what, e); return false; }
   };
   const handleSetLabels = labelWrite("set labels", words.setLabels);
-  const handleRenameLabel = labelWrite("rename label", words.renameLabel);
-  const handleDeleteLabel = labelWrite("delete label", words.deleteLabel);
+  // The active label follows a rename and goes with a removal: left behind,
+  // the next word added while reading would bring the old name back.
+  const handleRenameLabel = labelWrite("rename label", async (from, to) => {
+    await words.renameLabel(from, to);
+    setActiveLabel((current) => current && sameLabel(current, from) ? to : current);
+  });
+  const handleDeleteLabel = labelWrite("delete label", async (name) => {
+    await words.deleteLabel(name);
+    setActiveLabel((current) => current && sameLabel(current, name) ? null : current);
+  });
 
   /**
    * Tags a word already on the list with the active label, from the popup.

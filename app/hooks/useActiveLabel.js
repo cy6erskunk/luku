@@ -35,7 +35,11 @@ export function useActiveLabel(userId) {
     }
   }, [userId, activeLabel]);
 
-  const setActiveLabel = (value) => setActiveLabelState(value == null ? null : normalizeLabel(value));
+  // Takes a value or, like a state setter, a function of the current one.
+  const setActiveLabel = (value) => setActiveLabelState((current) => {
+    const next = typeof value === "function" ? value(current) : value;
+    return next == null ? null : normalizeLabel(next);
+  });
 
   return { activeLabel, setActiveLabel };
 }
