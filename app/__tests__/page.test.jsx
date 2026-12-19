@@ -917,6 +917,29 @@ describe("labelling words while reading", () => {
     expect(await screen.findByText("✓ labelled Chapter 3")).toBeTruthy();
   });
 
+  it("labels a second word while the first is still being labelled", async () => {
+    const JUOSTA = { ...WORD, id: 4, labels: [] };
+    mocks.translateWord.mockImplementation((_k, form) => Promise.resolve(form === "Koira"
+      ? { base: "koira", translations: ["dog"], pos: "noun" }
+      : { base: "juosta", translations: ["to run"], pos: "verb" }));
+    const patches = [];
+    const fetchMock = stubFetch({
+      words: [KOIRA, JUOSTA],
+      patch: () => new Promise((resolve) => patches.push(resolve)),
+    });
+    render(<Luku />);
+    await scan();
+    await screen.findByRole("button", { name: "2 words" });
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+    await act(async () => { fireEvent.click(screen.getByText("juoksee")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+
+    expect(fetchMock.mock.calls.filter(([, o]) => o?.method === "PATCH").map(([, o]) => JSON.parse(o.body).id)).toEqual([3, 4]);
+    await act(async () => { for (const p of patches) p({ ok: true, status: 200, json: () => Promise.resolve({ word: { id: 0, labels: [] } }) }); });
+  });
+
   it("says so when labelling a saved word did not land", async () => {
     stubFetch({ words: [KOIRA], patch: failed });
     render(<Luku />);

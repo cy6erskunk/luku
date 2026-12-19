@@ -108,8 +108,9 @@ function LukuApp({ user }) {
   const words = useWords(user.id);
   // The label every word added while reading is tagged with, if any.
   const { activeLabel, setActiveLabel } = useActiveLabel(user.id);
-  // The word whose "+ label" from the popup is out, so the popup can say so.
-  const [taggingId, setTaggingId] = useState(null);
+  // Words whose "+ Label" from the popup is out, so their popup can say so.
+  // A set: the reader can tap on to the next word before one lands.
+  const [taggingIds, setTaggingIds] = useState(() => new Set());
 
   const handleTextReady = useCallback((rawText, { resetSession = false } = {}) => {
     setText(rawText);
@@ -175,7 +176,7 @@ function LukuApp({ user }) {
         label: activeLabel,
         saved: !!popupWord,
         has: !!popupWord && hasLabel(popupWord, activeLabel),
-        pending: popupWord != null && taggingId === popupWord.id,
+        pending: popupWord != null && taggingIds.has(popupWord.id),
         onAdd: popupWord ? () => handleTagWord(popupWord) : undefined,
       }
     : null;
@@ -498,11 +499,15 @@ function LukuApp({ user }) {
    */
   const handleTagWord = async (word) => {
     const label = activeLabel;
-    if (!label || taggingId != null) return;
-    setTaggingId(word.id);
+    if (!label || taggingIds.has(word.id)) return;
+    setTaggingIds((prev) => new Set(prev).add(word.id));
     setNotice(null);
     const ok = await handleSetLabels(word.id, { add: [label] });
-    setTaggingId(null);
+    setTaggingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(word.id);
+      return next;
+    });
     if (!ok) setNotice({ stage: 1, message: `Couldn't confirm “${label}” was added to ${word.base}.` });
   };
 
