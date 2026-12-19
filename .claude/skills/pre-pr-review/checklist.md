@@ -72,9 +72,9 @@ request*, answered here explicitly:
 - [ ] State lives as long as the promise the UI makes. (F21)
 - [ ] Deleting, renaming or invalidating something updates every other place
       that shows *or remembers* it — other state, localStorage — in the same
-      handler. (F17, F48)
+      handler. (F17, F49)
 - [ ] An in-flight guard is keyed per item it protects, and anything it
-      refuses says so. (F50 — open)
+      refuses says so. (F51 — open)
 
 ## Failure surfaces — any new `catch`, write, or route error path
 
@@ -106,7 +106,7 @@ request*, answered here explicitly:
 - [ ] Every declared ARIA role has the keyboard behaviour it promises (§11).
 - [ ] Dialogs use `useDialog`; focus never falls to `<body>` on close, nor
       when the element it returns to is gone after a write (filtered away,
-      deleted). (F49 — open)
+      deleted). (F50 — open)
 - [ ] Controls have accessible names, and tests query by them.
 
 ## API routes — `app/api/**`

@@ -567,7 +567,19 @@ Check: a component with mount-time state (a delay, an animation, a timer)
 rendered from more than one place — can those places follow each other, and
 does the remount reset something the reader can see?
 
-## F48 — Remembered state names a thing a rename or delete changed
+## F48 — A third-party script sent the whole page URL, query string included
+PR (this branch, Vercel Web Analytics) · self-review · dependencies / privacy · fixed · open
+What happened: `<Analytics />` reports each page's full `url`, and the OAuth
+consent and login screens carry the signed authorization request (`client_id`,
+`redirect_uri`, `state`, `sig`) in their query string. A `beforeSend` now
+strips query and hash; no page is told apart by its query.
+Missed because: adding the component is a two-line change, and what it
+collects was not asked about.
+Check: a script or SDK that reports page loads, errors or traces — which
+routes put something in the URL (a query, a hash, a path segment) that should
+not leave for that vendor, and is it redacted before sending?
+
+## F49 — Remembered state names a thing a rename or delete changed
 PR (this branch, labels UI) · self-review (`/code-review`) · UI state · fixed · promoted
 What happened: renaming or removing a label in the word list left the
 reader's active label (`useActiveLabel`, also in localStorage) on the old
@@ -578,7 +590,7 @@ Check: when this UI renames, deletes or invalidates something, is every
 other place that shows *or remembers* it (other state, localStorage)
 updated in the same handler?
 
-## F49 — A focus target that the write itself takes off screen
+## F50 — A focus target that the write itself takes off screen
 PR (this branch, labels UI) · self-review (`/code-review`) · Accessibility · fixed · open
 What happened: in the word list filtered to a label, removing that label
 from a row removed the row, and with it the "+ label" button focus was meant
@@ -589,7 +601,7 @@ Check: where does focus go if the element it returns to is gone after the
 write lands (filtered away, deleted, last of its kind)? Fall back to
 something always present.
 
-## F50 — A one-slot in-flight guard silently refuses the next item
+## F51 — A one-slot in-flight guard silently refuses the next item
 PR (this branch, labels UI) · self-review · Async UI · fixed · open
 What happened: the popup's "+ Label" kept one in-flight word id and returned
 early while it was set, so tapping on to the next word and pressing it did
