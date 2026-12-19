@@ -225,3 +225,48 @@ describe("ReadStage – word tap", () => {
     );
   });
 });
+
+describe("ReadStage – label for words added", () => {
+  const labelProps = (props = {}) => ({ onSetActiveLabel: vi.fn(), labelNames: ["Chapter 3", "Food"], ...props });
+
+  it("offers to start labelling when there is no label", () => {
+    const { onSetActiveLabel } = setup(labelProps());
+    fireEvent.click(screen.getByRole("button", { name: "+ Label the words you add" }));
+    const input = screen.getByRole("combobox", { name: "Label for words you add" });
+    fireEvent.change(input, { target: { value: "chapter 3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+
+    // The spelling already in use, not a near-duplicate.
+    expect(onSetActiveLabel).toHaveBeenCalledWith("Chapter 3");
+  });
+
+  it("names the label in use, and can stop it", () => {
+    const { onSetActiveLabel } = setup(labelProps({ activeLabel: "Chapter 3" }));
+    expect(screen.getByText(/Words you add are labelled/).textContent).toContain("Chapter 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
+    expect(onSetActiveLabel).toHaveBeenCalledWith(null);
+  });
+
+  it("changes the label from the one in use, and returns focus on cancel", () => {
+    setup(labelProps({ activeLabel: "Chapter 3" }));
+    const change = screen.getByRole("button", { name: "Change" });
+    fireEvent.click(change);
+    expect(screen.getByRole("combobox").value).toBe("Chapter 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change" }));
+  });
+
+  it("keeps its clicks from reaching the page, which would close the popup", () => {
+    const outer = vi.fn();
+    render(<div onClick={outer}><ReadStage {...BASE_PROPS} {...labelProps()} /></div>);
+    fireEvent.click(screen.getByRole("button", { name: "+ Label the words you add" }));
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing for labels without a setter", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /Label the words/ })).toBeNull();
+  });
+});

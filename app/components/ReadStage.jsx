@@ -1,5 +1,6 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import TranslationPopup from "./TranslationPopup.jsx";
+import LabelInput from "./LabelInput.jsx";
 import { Bp, Bg } from "../lib/styles.js";
 import { plural } from "../../lib/shared/plural.js";
 import Spinner from "./Spinner.jsx";
@@ -10,6 +11,7 @@ export default function ReadStage({
   ocrSource, busy, err,
   loadingWords, dueWords, newWords = [],
   onWord, onAddWord, onSwitchBase, onRescanWithAI, onStartReview, onStartNewReview, onAddApiKey,
+  activeLabel = null, labelNames = [], onSetActiveLabel, labelOffer = null,
 }) {
   const containerRef = useRef();
 
@@ -26,6 +28,8 @@ export default function ReadStage({
           <span style={{ fontSize: 11, color: "#555", background: "rgba(74,124,158,0.08)", padding: "2px 9px", borderRadius: 20 }}>tap any word</span>
         </div>
       </div>
+
+      {onSetActiveLabel && <ActiveLabelBar activeLabel={activeLabel} labelNames={labelNames} onSetActiveLabel={onSetActiveLabel} />}
 
       <div style={{ display: "flex", gap: 12, marginBottom: 14, fontSize: 10, color: "#555" }}>
         {[["#4a7c9e", "rgba(74,124,158,0.15)", "added"], ["#7a9e7e", "rgba(122,158,126,0.1)", "seen"]].map(([c, bg, l]) => (
@@ -106,7 +110,56 @@ export default function ReadStage({
         onAddWord={onAddWord}
         onSwitchBase={onSwitchBase}
         onAddApiKey={onAddApiKey}
+        labelOffer={labelOffer}
       />
+    </div>
+  );
+}
+
+const barButton = { background: "none", border: "1px solid rgba(255,255,255,0.1)", color: "#8a837c", borderRadius: 6, padding: "3px 9px", fontSize: 11, cursor: "pointer", fontFamily: "Georgia,serif", flexShrink: 0 };
+
+/**
+ * The label words added from this text are tagged with: a book's chapter,
+ * say. Set here, kept across visits by useActiveLabel, and applied by the
+ * popup's Add. Clicks stay inside, since a click reaching the page closes the
+ * popup.
+ */
+function ActiveLabelBar({ activeLabel, labelNames, onSetActiveLabel }) {
+  const [editing, setEditing] = useState(false);
+  // Focus returns to the button that opened the field, after the render that
+  // brings it back.
+  const openerRef = useRef(null);
+  const refocusRef = useRef(false);
+  // Every render, not keyed on `editing`: Stop changes only the label, and
+  // the button it leaves behind is a different one.
+  useEffect(() => {
+    if (!refocusRef.current || editing) return;
+    refocusRef.current = false;
+    openerRef.current?.focus();
+  });
+  const close = () => { refocusRef.current = true; setEditing(false); };
+
+  return (
+    <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, fontSize: 12, color: "#8a837c", minHeight: 28 }}>
+      {editing
+        ? <LabelInput
+            label="Label for words you add"
+            initial={activeLabel ?? ""}
+            suggestions={labelNames}
+            submitText="Use"
+            onSubmit={(l) => { onSetActiveLabel(l); close(); }}
+            onCancel={close}
+          />
+        : activeLabel
+        ? (<>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              Words you add are labelled{" "}
+              <span style={{ color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.3)", borderRadius: 10, padding: "1px 8px", fontFamily: "monospace", fontSize: 11 }}>{activeLabel}</span>
+            </span>
+            <button ref={openerRef} onClick={() => setEditing(true)} style={barButton}>Change</button>
+            <button onClick={() => { onSetActiveLabel(null); refocusRef.current = true; }} aria-label={`Stop labelling words ${activeLabel}`} style={barButton}>Stop</button>
+          </>)
+        : <button ref={openerRef} onClick={() => setEditing(true)} style={{ ...barButton, borderStyle: "dashed", color: "#5a8aa8", borderColor: "rgba(74,124,158,0.35)" }}>+ Label the words you add</button>}
     </div>
   );
 }

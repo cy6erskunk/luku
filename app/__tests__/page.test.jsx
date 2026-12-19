@@ -844,6 +844,93 @@ describe("reading a scanned page", () => {
  * everything the first reader accumulated has to go with their session rather
  * than sit in state the next one inherits.
  */
+describe("labelling words while reading", () => {
+  const KOIRA = { ...WORD, id: 3, base: "koira", translations: ["dog"], pos: "noun", labels: [] };
+
+  beforeEach(() => {
+    signedIn();
+    saveKey();
+    localStorage.setItem("luku_active_label:u1", "Chapter 3");
+    mocks.translateWord.mockResolvedValue({ base: "koira", translations: ["dog"], formTranslation: "dog", pos: "noun" });
+  });
+
+  /** Routes the calls these tests make; `patch` answers the label PATCH. */
+  function stubFetch({ words = [], saved = null, patch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ word: { id: 3, labels: ["Chapter 3"] } }) }) } = {}) {
+    const fetchMock = vi.fn((url, opts = {}) => {
+      if (String(url).startsWith("/api/words") && opts.method === "POST") {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ word: saved }) });
+      }
+      if (String(url).startsWith("/api/words") && opts.method === "PATCH") return patch();
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words }) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  async function scan() {
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    const file = new File(["x"], "page.jpg", { type: "image/jpeg" });
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+  }
+
+  const bodyOf = (fetchMock, method) => JSON.parse(fetchMock.mock.calls.find(([, o]) => o?.method === method)[1].body);
+
+  it("saves a word with the label in use, which the bar names", async () => {
+    const fetchMock = stubFetch({ saved: { ...KOIRA, labels: ["Chapter 3"] } });
+    render(<Luku />);
+    await scan();
+    expect(screen.getByText(/Words you add are labelled/).textContent).toContain("Chapter 3");
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ })); });
+
+    expect(bodyOf(fetchMock, "POST").labels).toEqual(["Chapter 3"]);
+    expect(await screen.findByText("✓ labelled Chapter 3")).toBeTruthy();
+  });
+
+  it("saves a word without labels once labelling is stopped", async () => {
+    const fetchMock = stubFetch({ saved: KOIRA });
+    render(<Luku />);
+    await scan();
+    fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ })); });
+
+    expect("labels" in bodyOf(fetchMock, "POST")).toBe(false);
+    expect(localStorage.getItem("luku_active_label:u1")).toBeNull();
+  });
+
+  it("labels a word already on the list from its popup", async () => {
+    const fetchMock = stubFetch({ words: [KOIRA] });
+    render(<Luku />);
+    await scan();
+    await screen.findByRole("button", { name: "1 words" });
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+
+    expect(bodyOf(fetchMock, "PATCH")).toEqual({ id: 3, addLabels: ["Chapter 3"], removeLabels: [] });
+    expect(await screen.findByText("✓ labelled Chapter 3")).toBeTruthy();
+  });
+
+  it("says so when labelling a saved word did not land", async () => {
+    stubFetch({ words: [KOIRA], patch: failed });
+    render(<Luku />);
+    await scan();
+    await screen.findByRole("button", { name: "1 words" });
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't confirm “Chapter 3” was added to koira");
+    expect(screen.getByRole("button", { name: "+ Label Chapter 3" })).toBeTruthy();
+  });
+});
+
 describe("switching accounts", () => {
   const SCANNED = "Koira juoksee.";
 
