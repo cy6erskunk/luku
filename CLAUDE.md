@@ -37,7 +37,7 @@ npm test       # Run test suite (Vitest)
 ```
 app/
 ├── page.jsx                    # Root orchestrator — composes hooks and stage components
-├── layout.jsx                  # Root layout (metadata, lang="fi")
+├── layout.jsx                  # Root layout (metadata, lang="fi", Vercel Web Analytics)
 ├── hooks/
 │   ├── useApiKey.js            # Saved API key, in per-account localStorage
 │   ├── useSession.js           # Per-scan translation session, in per-account localStorage
