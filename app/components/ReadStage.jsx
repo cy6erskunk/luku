@@ -116,6 +116,7 @@ export default function ReadStage({
   );
 }
 
+const chipButton = { background: "none", border: "none", color: "inherit", font: "inherit", cursor: "pointer", whiteSpace: "nowrap" };
 const barButton = { background: "none", border: "1px solid rgba(255,255,255,0.1)", color: "#8a837c", borderRadius: 6, padding: "3px 9px", fontSize: 11, cursor: "pointer", fontFamily: "Georgia,serif", flexShrink: 0 };
 
 /**
@@ -140,7 +141,7 @@ function ActiveLabelBar({ activeLabel, labelNames, onSetActiveLabel }) {
   const close = () => { refocusRef.current = true; setEditing(false); };
 
   return (
-    <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, fontSize: 12, color: "#8a837c", minHeight: 28 }}>
+    <div onClick={(e) => e.stopPropagation()} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14, fontSize: 12, color: "#8a837c", minHeight: 28 }}>
       {editing
         ? <LabelInput
             label="Label for words you add"
@@ -152,12 +153,29 @@ function ActiveLabelBar({ activeLabel, labelNames, onSetActiveLabel }) {
           />
         : activeLabel
         ? (<>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              Words you add are labelled{" "}
-              <span style={{ color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.3)", borderRadius: 10, padding: "1px 8px", fontFamily: "monospace", fontSize: 11 }}>{activeLabel}</span>
+            <span style={{ flexShrink: 0 }}>Words you add are labelled</span>
+            {/* One chip, never wrapped: the name opens the field to change it,
+                the × stops labelling. A long name is cut with an ellipsis
+                rather than broken across lines. */}
+            <span style={{ display: "inline-flex", alignItems: "center", minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap", color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.3)", borderRadius: 12, fontFamily: "monospace", fontSize: 11 }}>
+              <button
+                ref={openerRef}
+                onClick={() => setEditing(true)}
+                aria-label={`${activeLabel}, change label`}
+                title="Change label"
+                style={{ ...chipButton, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", padding: "2px 4px 2px 9px" }}
+              >
+                {activeLabel}
+              </button>
+              <button
+                onClick={() => { onSetActiveLabel(null); refocusRef.current = true; }}
+                aria-label={`Stop labelling words ${activeLabel}`}
+                title="Stop labelling"
+                style={{ ...chipButton, flexShrink: 0, fontSize: 13, lineHeight: 1, padding: "2px 8px 2px 3px", color: "#5a8aa8" }}
+              >
+                ×
+              </button>
             </span>
-            <button ref={openerRef} onClick={() => setEditing(true)} style={barButton}>Change</button>
-            <button onClick={() => { onSetActiveLabel(null); refocusRef.current = true; }} aria-label={`Stop labelling words ${activeLabel}`} style={barButton}>Stop</button>
           </>)
         : <button ref={openerRef} onClick={() => setEditing(true)} style={{ ...barButton, borderStyle: "dashed", color: "#5a8aa8", borderColor: "rgba(74,124,158,0.35)" }}>+ Label the words you add</button>}
     </div>

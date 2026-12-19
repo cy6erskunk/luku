@@ -882,7 +882,7 @@ describe("labelling words while reading", () => {
     const fetchMock = stubFetch({ saved: { ...KOIRA, labels: ["Chapter 3"] } });
     render(<Luku />);
     await scan();
-    expect(screen.getByText(/Words you add are labelled/).textContent).toContain("Chapter 3");
+    expect(screen.getByText(/Words you add are labelled/).parentElement.textContent).toContain("Chapter 3");
 
     await act(async () => { fireEvent.click(screen.getByText("Koira")); });
     await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ })); });

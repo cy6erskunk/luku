@@ -242,7 +242,7 @@ describe("ReadStage – label for words added", () => {
 
   it("names the label in use, and can stop it", () => {
     const { onSetActiveLabel } = setup(labelProps({ activeLabel: "Chapter 3" }));
-    expect(screen.getByText(/Words you add are labelled/).textContent).toContain("Chapter 3");
+    expect(screen.getByText(/Words you add are labelled/).parentElement.textContent).toContain("Chapter 3");
 
     fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
     expect(onSetActiveLabel).toHaveBeenCalledWith(null);
@@ -250,12 +250,30 @@ describe("ReadStage – label for words added", () => {
 
   it("changes the label from the one in use, and returns focus on cancel", () => {
     setup(labelProps({ activeLabel: "Chapter 3" }));
-    const change = screen.getByRole("button", { name: "Change" });
+    const change = screen.getByRole("button", { name: "Chapter 3, change label" });
     fireEvent.click(change);
     expect(screen.getByRole("combobox").value).toBe("Chapter 3");
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Chapter 3, change label" }));
+  });
+
+  it("shows the label as one chip, with no separate Change or Stop buttons", () => {
+    setup(labelProps({ activeLabel: "Seitsemän veljestä 1" }));
+    const name = screen.getByRole("button", { name: "Seitsemän veljestä 1, change label" });
+    expect(name.textContent).toBe("Seitsemän veljestä 1");
+    expect(name.parentElement.style.whiteSpace).toBe("nowrap");
+    expect(screen.getByRole("button", { name: "Stop labelling words Seitsemän veljestä 1" }).textContent).toBe("×");
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  });
+
+  it("moves focus to the start button once labelling is stopped", () => {
+    const props = labelProps({ activeLabel: "Chapter 3" });
+    const { rerender } = render(<ReadStage {...BASE_PROPS} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
+    rerender(<ReadStage {...BASE_PROPS} {...props} activeLabel={null} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "+ Label the words you add" }));
   });
 
   it("keeps its clicks from reaching the page, which would close the popup", () => {
