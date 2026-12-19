@@ -263,7 +263,7 @@ describe("ReadStage – label for words added", () => {
     const name = screen.getByRole("button", { name: "Seitsemän veljestä 1, change label" });
     expect(name.textContent).toBe("Seitsemän veljestä 1");
     expect(name.parentElement.style.whiteSpace).toBe("nowrap");
-    expect(screen.getByRole("button", { name: "Stop labelling words Seitsemän veljestä 1" }).textContent).toBe("×");
+    expect(screen.getByRole("button", { name: "Stop labelling words Seitsemän veljestä 1" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });

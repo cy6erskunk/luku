@@ -170,9 +170,13 @@ function ActiveLabelBar({ activeLabel, labelNames, onSetActiveLabel }) {
                 onClick={() => { onSetActiveLabel(null); refocusRef.current = true; }}
                 aria-label={`Stop labelling words ${activeLabel}`}
                 title="Stop labelling"
-                style={{ ...barButton, flexShrink: 0, width: 24, height: 24, padding: 0, borderRadius: 12, fontSize: 14, lineHeight: 1 }}
+                style={{ ...barButton, flexShrink: 0, width: 24, height: 24, padding: 0, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
               >
-                ×
+                {/* Drawn rather than typed: a × glyph sits on the font's
+                    baseline, off the circle's centre. */}
+                <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+                  <path d="M1 1L7 7M7 1L1 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                </svg>
               </button>
             </span>
           </>)
