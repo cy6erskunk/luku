@@ -63,7 +63,8 @@ app/
 │   └── LukuLogo.jsx            # SVG logo
 └── api/
     ├── claude/route.js         # Server proxy for Anthropic API
-    ├── words/route.js          # CRUD for saved vocabulary (PATCH replaces a word's example)
+    ├── words/route.js          # CRUD for saved vocabulary (PATCH replaces a word's example, or adds/removes its labels)
+    ├── words/labels/route.js   # Rename / delete a label across every word carrying it
     ├── reviews/route.js        # SRS grading endpoint
     ├── mcp/route.js            # MCP server (bearer-token authenticated, NOT a session)
     ├── mcp/metadata/route.js   # RFC 9728 metadata, served at /.well-known/oauth-protected-resource by a rewrite
@@ -82,7 +83,8 @@ lib/                            # Server-only (except shared/); app/lib/ is the 
 │   ├── sampleRate.js           # Sentry sample-rate parsing, used by server, edge and browser configs
 │   ├── schedule.js             # The columns a grade writes: /api/reviews' reply and applySchedule's merge
 │   ├── exampleGuide.js         # What makes an example memorable; shared by api.js prompts and MCP tool descriptions
-│   └── plural.js               # plural(n, one, many): the one way counts are written, in the UI and in bot copy
+│   ├── plural.js               # plural(n, one, many): the one way counts are written, in the UI and in bot copy
+│   └── labels.js               # Label normalization and matching (case-insensitive), shared by the routes and the browser
 ├── db.js                       # getDb() -> neon(DATABASE_URL)
 ├── srs.js                      # calcSRS() — simplified SM-2; also easeDelta/DEFAULT_EASE_FACTOR, quoted by the MCP instructions
 ├── reviews.js                  # Due-word queries + gradeWord, shared by web and bot
@@ -205,6 +207,32 @@ them push each other around.
   Deleting a word deletes its rows. It exists so the next question about history — a lapse
   count, another algorithm — is not counted only from its own migration, as
   `lapses` had to be.
+
+### Labels
+
+Labels group words — a book chapter, a topic — so a pass can be narrowed to
+one group. They are `words.labels`, a plain `TEXT[]`: the browser loads
+every word and filters there, so no label needs to be a row of its own.
+
+- **Case-insensitive, spelling kept.** A label is stored as typed, and every
+  comparison (`lib/shared/labels.js`) and every statement writing the column
+  matches on `lower()`. Two words can still disagree on case, because an add
+  checks only its own word's labels; `allLabels()` folds them, and a rename
+  rewrites the spelling everywhere.
+- **Edits are changes, not lists.** `PATCH /api/words` takes `addLabels` /
+  `removeLabels` and computes the new array from the row's own column inside
+  the `UPDATE`, so two edits racing onto one word both land. A save carrying
+  labels (`POST`) adds to a re-saved word's labels, never replaces them.
+  Replies carry `{ id, labels }` and `useWords` merges only `labels`.
+- **The cap is a CHECK on the column** (`MAX_LABELS_PER_WORD`, 20), because
+  only the database sees the total once two adds race; the routes turn its
+  `check_violation` into a 422. A test holds the constant and the schema in
+  step.
+- **POST names the column only when a save carries labels.** A database that
+  has not had the migration still takes ordinary saves, rather than failing
+  every insert while `SELECT *` keeps the list loading.
+- No index: nothing filters by label on the server yet. Not on the bot or
+  MCP yet.
 
 ### Telegram bot
 

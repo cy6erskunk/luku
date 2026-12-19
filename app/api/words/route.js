@@ -5,6 +5,14 @@ import { isValidWordId } from "@/lib/reviews";
 // The same caps the MCP server writes examples through, so neither path can
 // store what the other refuses.
 import { MAX_EXAMPLE, isExampleText } from "@/lib/words";
+import { MAX_LABELS_PER_WORD, normalizeLabels } from "@/lib/shared/labels";
+
+// The per-word label cap is a CHECK on the column (db/schema.sql), so it
+// arrives as Postgres' check_violation rather than from validation: only the
+// database sees the total once two adds race onto one row.
+const CHECK_VIOLATION = "23514";
+const tooManyLabels = () =>
+  Response.json({ error: `A word can carry at most ${MAX_LABELS_PER_WORD} labels` }, { status: 422 });
 
 export async function GET() {
   const { data: session } = await getAuth().getSession();
@@ -89,17 +97,40 @@ export async function POST(request) {
   const user = session?.user;
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { word, base, translations, pos, formTranslation, example, example_translation } = await request.json();
-  const sql = getDb();
+  const body = await request.json();
+  const { word, base, translations, pos, formTranslation, example, example_translation } = body;
 
   const baseForm = base ?? word;
   const forms = word && baseForm && word.toLowerCase() !== baseForm.toLowerCase()
     ? [{ word, translation: formTranslation ?? null }]
     : [];
 
-  const rows = await sql`
+  const labels = normalizeLabels(body.labels ?? []);
+  if (labels == null) return Response.json({ error: "Invalid labels" }, { status: 400 });
+
+  const sql = getDb();
+  const values = { userId: user.id, base: baseForm, translations, pos: pos ?? "other", forms: JSON.stringify(forms), example: example ?? null, exampleTranslation: example_translation ?? null };
+  let rows;
+  try {
+    rows = labels.length === 0 ? await insertWord(sql, values) : await insertLabelledWord(sql, values, labels);
+  } catch (e) {
+    if (e?.code === CHECK_VIOLATION) return tooManyLabels();
+    throw e;
+  }
+  return Response.json({ word: rows[0] ?? null });
+}
+
+/**
+ * The save as it was before labels: it does not name the column, so a word
+ * saved without a label still saves on a database that has not had
+ * db/schema.sql re-run since labels arrived. Naming it there would fail every
+ * insert while the list, read with SELECT *, went on loading as if all were
+ * well.
+ */
+function insertWord(sql, v) {
+  return sql`
     INSERT INTO words (user_id, base, translations, pos, forms, example, example_translation)
-    VALUES (${user.id}, ${baseForm}, ${translations}, ${pos ?? "other"}, ${JSON.stringify(forms)}::jsonb, ${example ?? null}, ${example_translation ?? null})
+    VALUES (${v.userId}, ${v.base}, ${v.translations}, ${v.pos}, ${v.forms}::jsonb, ${v.example}, ${v.exampleTranslation})
     ON CONFLICT (user_id, base) DO UPDATE
       SET translations = EXCLUDED.translations, pos = EXCLUDED.pos,
           forms = CASE
@@ -114,19 +145,60 @@ export async function POST(request) {
           example_translation = COALESCE(EXCLUDED.example_translation, words.example_translation)
     RETURNING *
   `;
-  return Response.json({ word: rows[0] ?? null });
 }
 
 /**
- * Replaces a saved word's example. Only the two example columns are written,
- * so a grade landing at the same moment keeps its schedule.
+ * The same save, carrying labels (the reader's active label, while reading).
+ * A second whole statement rather than a second step, so a word is never
+ * saved without the label it was saved under. A word saved again keeps every
+ * label it had and gains only those it lacks, matched case-insensitively, in
+ * the order given.
+ */
+function insertLabelledWord(sql, v, labels) {
+  return sql`
+    INSERT INTO words (user_id, base, translations, pos, forms, example, example_translation, labels)
+    VALUES (${v.userId}, ${v.base}, ${v.translations}, ${v.pos}, ${v.forms}::jsonb, ${v.example}, ${v.exampleTranslation}, ${labels}::text[])
+    ON CONFLICT (user_id, base) DO UPDATE
+      SET translations = EXCLUDED.translations, pos = EXCLUDED.pos,
+          forms = CASE
+            WHEN jsonb_array_length(EXCLUDED.forms) = 0 THEN words.forms
+            WHEN EXISTS (
+              SELECT 1 FROM jsonb_array_elements(words.forms) AS f
+              WHERE lower(f->>'word') = lower(EXCLUDED.forms->0->>'word')
+            ) THEN words.forms
+            ELSE words.forms || EXCLUDED.forms
+          END,
+          example = COALESCE(EXCLUDED.example, words.example),
+          example_translation = COALESCE(EXCLUDED.example_translation, words.example_translation),
+          labels = words.labels || ARRAY(
+            SELECT a FROM unnest(EXCLUDED.labels) WITH ORDINALITY AS t(a, n)
+            WHERE lower(a) NOT IN (SELECT lower(l) FROM unnest(words.labels) AS l)
+            ORDER BY n
+          )
+    RETURNING *
+  `;
+}
+
+/**
+ * Changes one saved word: either its example (`example`,
+ * `example_translation`) or its labels (`addLabels`, `removeLabels`), never
+ * both in one request. Each writes only its own columns, so a grade landing
+ * at the same moment keeps its schedule.
  */
 export async function PATCH(request) {
   const { data: session } = await getAuth().getSession();
   const user = session?.user;
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { id, example, example_translation } = await request.json();
+  const body = await request.json();
+  const labelEdit = "addLabels" in body || "removeLabels" in body;
+  if (labelEdit && ("example" in body || "example_translation" in body)) {
+    return Response.json({ error: "Change the example and the labels separately" }, { status: 400 });
+  }
+  return labelEdit ? patchLabels(user, body) : patchExample(user, body);
+}
+
+async function patchExample(user, { id, example, example_translation }) {
   if (!isValidWordId(id)) return Response.json({ error: "Invalid id" }, { status: 400 });
   if (!isExampleText(example)) return Response.json({ error: "Invalid example" }, { status: 400 });
   if (example_translation != null && (typeof example_translation !== "string" || example_translation.length > MAX_EXAMPLE)) {
@@ -139,6 +211,53 @@ export async function PATCH(request) {
     WHERE id = ${id} AND user_id = ${user.id}
     RETURNING id, example, example_translation
   `;
+  if (!rows[0]) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ word: rows[0] });
+}
+
+/**
+ * Adds and removes labels on one word, in one statement. Sent as changes
+ * rather than as the whole list, so two edits made at once (the active label
+ * from the reader, a chip from the word list, another tab) both land instead
+ * of the later overwriting the earlier. The new list is computed from the
+ * row's own column inside the UPDATE, so Postgres recomputes it if another
+ * write gets to the row first.
+ *
+ * A label already on the word, in any case, is not added again and keeps its
+ * spelling. Labels keep the order they were added in.
+ */
+async function patchLabels(user, { id, addLabels, removeLabels }) {
+  if (!isValidWordId(id)) return Response.json({ error: "Invalid id" }, { status: 400 });
+  const add = normalizeLabels(addLabels ?? []);
+  const remove = normalizeLabels(removeLabels ?? []);
+  if (add == null || remove == null) return Response.json({ error: "Invalid labels" }, { status: 400 });
+  if (add.length === 0 && remove.length === 0) return Response.json({ error: "No labels to change" }, { status: 400 });
+  // Both at once would make the result depend on which is applied first.
+  const removing = new Set(remove.map((l) => l.toLowerCase()));
+  if (add.some((l) => removing.has(l.toLowerCase()))) {
+    return Response.json({ error: "A label cannot be added and removed at once" }, { status: 400 });
+  }
+
+  const sql = getDb();
+  let rows;
+  try {
+    rows = await sql`
+      UPDATE words SET labels = ARRAY(
+          SELECT l FROM unnest(labels) WITH ORDINALITY AS t(l, n)
+          WHERE lower(l) NOT IN (SELECT lower(r) FROM unnest(${remove}::text[]) AS r)
+          ORDER BY n
+        ) || ARRAY(
+          SELECT a FROM unnest(${add}::text[]) WITH ORDINALITY AS t(a, n)
+          WHERE lower(a) NOT IN (SELECT lower(l) FROM unnest(labels) AS l)
+          ORDER BY n
+        )
+      WHERE id = ${id} AND user_id = ${user.id}
+      RETURNING id, labels
+    `;
+  } catch (e) {
+    if (e?.code === CHECK_VIOLATION) return tooManyLabels();
+    throw e;
+  }
   if (!rows[0]) return Response.json({ error: "Not found" }, { status: 404 });
   return Response.json({ word: rows[0] });
 }
