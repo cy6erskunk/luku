@@ -116,7 +116,7 @@ export function useWords(userId) {
     const r = await fetch("/api/words", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ word: entry.original, base: entry.base, translations: entry.translations, pos: entry.pos, formTranslation: entry.formTranslation, example: entry.example ?? null, example_translation: entry.example_translation ?? null }),
+      body: JSON.stringify({ word: entry.original, base: entry.base, translations: entry.translations, pos: entry.pos, formTranslation: entry.formTranslation, example: entry.example ?? null, example_translation: entry.example_translation ?? null, ...(entry.labels?.length ? { labels: entry.labels } : {}) }),
     });
     if (!r.ok) throw new Error(`Failed to save word (${r.status})`);
     const { word: saved } = await r.json();
@@ -168,6 +168,56 @@ export function useWords(userId) {
     return saved;
   };
 
+  /**
+   * Merges labels from a reply that carries `{ id, labels }` rows into the
+   * local list, and nothing else: the rows may have been graded or given a
+   * new example while the request was out.
+   */
+  const mergeLabels = (rows) => {
+    const byId = new Map(rows.map((r) => [r.id, r.labels]));
+    if (byId.size === 0) return;
+    setDbWords((prev) => prev.map((w) => byId.has(w.id) ? { ...w, labels: byId.get(w.id) } : w));
+  };
+
+  /**
+   * Adds and removes labels on one word. Sent as changes rather than the whole
+   * list, so an edit made elsewhere meanwhile is kept; the reply is the list
+   * the server computed, which is what the local copy takes.
+   */
+  const setLabels = async (id, { add = [], remove = [] }) => {
+    const r = await fetch("/api/words", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, addLabels: add, removeLabels: remove }),
+    });
+    if (!r.ok) throw new Error(`Failed to change labels (${r.status})`);
+    const { word: saved } = await r.json();
+    mergeLabels([saved]);
+    return saved;
+  };
+
+  /** Renames a label on every word carrying it. */
+  const renameLabel = async (from, to) => {
+    const r = await fetch("/api/words/labels", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ from, to }),
+    });
+    if (!r.ok) throw new Error(`Failed to rename label (${r.status})`);
+    const { words: changed } = await r.json();
+    mergeLabels(changed);
+    return changed;
+  };
+
+  /** Takes a label off every word carrying it; the words stay. */
+  const deleteLabel = async (name) => {
+    const r = await fetch(`/api/words/labels?name=${encodeURIComponent(name)}`, { method: "DELETE" });
+    if (!r.ok) throw new Error(`Failed to delete label (${r.status})`);
+    const { words: changed } = await r.json();
+    mergeLabels(changed);
+    return changed;
+  };
+
   const removeWord = (id) => {
     setDbWords((prev) => prev.filter((w) => w.id !== id));
   };
@@ -176,5 +226,5 @@ export function useWords(userId) {
     setDbWords((prev) => prev.some((w) => w.id === word.id) ? prev : [...prev, word]);
   };
 
-  return { dbWords, loadingWords, loadError, reloadWords: loadWords, saveWord, saveExample, applySchedule, removeWord, restoreWord };
+  return { dbWords, loadingWords, loadError, reloadWords: loadWords, saveWord, saveExample, setLabels, renameLabel, deleteLabel, applySchedule, removeWord, restoreWord };
 }

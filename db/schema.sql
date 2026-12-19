@@ -228,3 +228,24 @@ CREATE TABLE IF NOT EXISTS review_log (
   review_count_before INT
 );
 CREATE INDEX IF NOT EXISTS review_log_user ON review_log (user_id, reviewed_at);
+
+-- ── Labels ───────────────────────────────────────────────────────────────────
+-- Migration: labels group words (a book chapter, a topic) so a review can be
+-- narrowed to one group (lib/shared/labels.js). A plain array rather than a
+-- table: the browser loads every word and filters there, so nothing needs a
+-- label to be a row of its own, and a rename is one UPDATE.
+--
+-- A label keeps the spelling it was typed with; two labels differing only in
+-- case are the same label, so every statement writing the column matches on
+-- lower(). No index: no query filters by label on the server yet.
+--
+-- The CHECK is the per-word cap (MAX_LABELS_PER_WORD). It is here rather
+-- than in the route because an add can land on a row another request has just
+-- grown, and only the database sees the total. Declared with the column, so
+-- the IF NOT EXISTS that guards the column guards the constraint too.
+--
+-- Run this before the deploy that writes labels. POST /api/words names the
+-- column only when a save carries labels, so words without one still save on
+-- a database that has not had it.
+ALTER TABLE words ADD COLUMN IF NOT EXISTS labels TEXT[] NOT NULL DEFAULT '{}'
+  CONSTRAINT words_labels_max CHECK (cardinality(labels) <= 20);

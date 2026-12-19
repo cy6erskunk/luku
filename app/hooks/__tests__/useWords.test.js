@@ -255,6 +255,105 @@ describe("useWords – saveExample", () => {
   });
 });
 
+describe("useWords – labels", () => {
+  const loaded = async (words) => {
+    mockFetchJson({ words });
+    const hook = renderHook(() => useWords("user-1"));
+    await waitFor(() => expect(hook.result.current.dbWords).toHaveLength(words.length));
+    return hook.result;
+  };
+
+  it("saves a word with the labels it was given, and sends none when there are none", async () => {
+    const result = await loaded([]);
+    const bodies = [];
+    vi.stubGlobal("fetch", vi.fn((_url, opts) => {
+      bodies.push(JSON.parse(opts.body));
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ word: WORD_A }) });
+    }));
+    await act(() => result.current.saveWord({ original: "juosta", base: "juosta", translations: ["to run"], pos: "verb", labels: ["Chapter 3"] }));
+    await act(() => result.current.saveWord({ original: "juosta", base: "juosta", translations: ["to run"], pos: "verb", labels: [] }));
+
+    expect(bodies[0].labels).toEqual(["Chapter 3"]);
+    // An empty list is left out, so the save also works on a database that
+    // has not had the labels migration.
+    expect("labels" in bodies[1]).toBe(false);
+  });
+
+  it("sends changes, not the whole list, and takes the list the server computed", async () => {
+    const result = await loaded([{ ...WORD_A, labels: ["Food"] }, WORD_B]);
+    // Differs from what local arithmetic would give, so the test can tell the
+    // reply was used: another tab added "Animals" meanwhile.
+    mockFetchJson({ word: { id: 1, labels: ["Animals", "Chapter 3"] } });
+    await act(() => result.current.setLabels(1, { add: ["Chapter 3"], remove: ["Food"] }));
+
+    const [url, opts] = fetch.mock.calls[0];
+    expect(url).toBe("/api/words");
+    expect(opts.method).toBe("PATCH");
+    expect(JSON.parse(opts.body)).toEqual({ id: 1, addLabels: ["Chapter 3"], removeLabels: ["Food"] });
+    expect(result.current.dbWords[0]).toEqual({ ...WORD_A, labels: ["Animals", "Chapter 3"] });
+    expect(result.current.dbWords[1]).toEqual(WORD_B);
+  });
+
+  it("keeps a grade that lands while a label change is out", async () => {
+    const result = await loaded([{ ...WORD_A, labels: [], interval_days: 1 }]);
+    let resolve;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((r) => { resolve = r; })));
+    let pending;
+    act(() => { pending = result.current.setLabels(1, { add: ["Food"] }); });
+    act(() => result.current.applySchedule({ id: 1, interval_days: 6 }));
+    // The reply carries a stale schedule; only its labels may be taken.
+    await act(async () => {
+      resolve({ ok: true, json: () => Promise.resolve({ word: { id: 1, labels: ["Food"], interval_days: 1 } }) });
+      await pending;
+    });
+
+    expect(result.current.dbWords[0]).toEqual({ ...WORD_A, labels: ["Food"], interval_days: 6 });
+  });
+
+  it("throws and leaves the labels unchanged on a refused change", async () => {
+    const result = await loaded([{ ...WORD_A, labels: ["Food"] }]);
+    mockFetch({ ok: false, status: 422 });
+    await expect(result.current.setLabels(1, { add: ["Chapter 3"] })).rejects.toThrow("Failed to change labels (422)");
+    expect(result.current.dbWords[0].labels).toEqual(["Food"]);
+  });
+
+  it("renames across the words the server changed, and only their labels", async () => {
+    const result = await loaded([
+      { ...WORD_A, labels: ["chapter 3"], interval_days: 4 },
+      { ...WORD_B, labels: ["Chapter 3", "Food"] },
+      { id: 3, base: "talo", labels: ["Food"] },
+    ]);
+    mockFetchJson({ words: [{ id: 1, labels: ["Chapter III"] }, { id: 2, labels: ["Chapter III", "Food"] }] });
+    await act(() => result.current.renameLabel("chapter 3", "Chapter III"));
+
+    const [url, opts] = fetch.mock.calls[0];
+    expect(url).toBe("/api/words/labels");
+    expect(opts.method).toBe("PATCH");
+    expect(JSON.parse(opts.body)).toEqual({ from: "chapter 3", to: "Chapter III" });
+    expect(result.current.dbWords.map((w) => w.labels)).toEqual([["Chapter III"], ["Chapter III", "Food"], ["Food"]]);
+    expect(result.current.dbWords[0].interval_days).toBe(4);
+  });
+
+  it("deletes a label from the words the server changed", async () => {
+    const result = await loaded([{ ...WORD_A, labels: ["Food", "Chapter 3"] }, { ...WORD_B, labels: ["Animals"] }]);
+    mockFetchJson({ words: [{ id: 1, labels: ["Chapter 3"] }] });
+    await act(() => result.current.deleteLabel("Food & drink"));
+
+    const [url, opts] = fetch.mock.calls[0];
+    expect(url).toBe("/api/words/labels?name=Food%20%26%20drink");
+    expect(opts.method).toBe("DELETE");
+    expect(result.current.dbWords.map((w) => w.labels)).toEqual([["Chapter 3"], ["Animals"]]);
+  });
+
+  it("throws on a refused rename or delete, leaving the list as it was", async () => {
+    const result = await loaded([{ ...WORD_A, labels: ["Food"] }]);
+    mockFetch({ ok: false, status: 500 });
+    await expect(result.current.renameLabel("Food", "Ruoka")).rejects.toThrow("Failed to rename label (500)");
+    await expect(result.current.deleteLabel("Food")).rejects.toThrow("Failed to delete label (500)");
+    expect(result.current.dbWords[0].labels).toEqual(["Food"]);
+  });
+});
+
 describe("useWords – removeWord / restoreWord", () => {
   it("removes the word with the given id", async () => {
     mockFetchJson({ words: [WORD_A, WORD_B] });

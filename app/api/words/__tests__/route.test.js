@@ -303,6 +303,65 @@ describe("POST /api/words", () => {
   });
 });
 
+describe("POST /api/words – labels", () => {
+  const BODY = { word: "koira", base: "koira", translations: ["dog"], pos: "noun" };
+
+  it("does not name the labels column when the save carries none", async () => {
+    // A database that has not had the labels migration must still take
+    // ordinary saves; naming the column there would fail every one.
+    mocks.sql = fakeSql([[WORD]]);
+    await POST(postRequest(BODY));
+    await POST(postRequest({ ...BODY, labels: [] }));
+
+    for (const call of mocks.sql.calls) expect(call.text).not.toContain("labels");
+  });
+
+  it("stores the normalized labels in the same statement as the word", async () => {
+    mocks.sql = fakeSql([[WORD]]);
+    await POST(postRequest({ ...BODY, labels: ["  Chapter   3 ", "chapter 3", "Food"] }));
+
+    expect(mocks.sql.calls).toHaveLength(1);
+    const { text, values } = mocks.sql.calls[0];
+    expect(text).toContain("INSERT INTO words (user_id, base, translations, pos, forms, example, example_translation, labels)");
+    expect(values.at(-1)).toEqual(["Chapter 3", "Food"]);
+    expect(values[0]).toBe("u1");
+  });
+
+  it("adds to a re-saved word's labels instead of replacing them", async () => {
+    mocks.sql = fakeSql([[WORD]]);
+    await POST(postRequest({ ...BODY, labels: ["Food"] }));
+
+    const { text } = mocks.sql.calls[0];
+    expect(text).toContain("labels = words.labels || ARRAY(");
+    expect(text).toContain("WHERE lower(a) NOT IN (SELECT lower(l) FROM unnest(words.labels) AS l)");
+  });
+
+  it.each([
+    ["a non-array", "Food"],
+    ["a blank label", ["Food", " "]],
+    ["an overlong label", ["a".repeat(41)]],
+    ["too many labels", Array.from({ length: 21 }, (_, i) => `l${i}`)],
+  ])("rejects %s without touching the database", async (_label, labels) => {
+    const res = await POST(postRequest({ ...BODY, labels }));
+
+    expect(res.status).toBe(400);
+    expect(mocks.sql.calls).toHaveLength(0);
+  });
+
+  it("answers 422 when the word would carry more labels than allowed", async () => {
+    mocks.sql = fakeSql([Object.assign(new Error("check"), { code: "23514" })]);
+    const res = await POST(postRequest({ ...BODY, labels: ["Food"] }));
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toMatch(/at most 20 labels/);
+  });
+
+  it("does not turn any other failure into a 422", async () => {
+    mocks.sql = fakeSql([Object.assign(new Error("boom"), { code: "42703" })]);
+    await expect(POST(postRequest({ ...BODY, labels: ["Food"] }))).rejects.toThrow("boom");
+  });
+});
+
 describe("PATCH /api/words", () => {
   // The body arrives padded, as text pasted from elsewhere would; the row is
   // what the database hands back after the route has trimmed it. Kept
@@ -362,6 +421,79 @@ describe("PATCH /api/words", () => {
     ["a non-string example", { ...BODY, example: 5 }],
     ["an overlong example", { ...BODY, example: "a".repeat(501) }],
     ["a non-string translation", { ...BODY, example_translation: ["x"] }],
+  ])("rejects %s without touching the database", async (_label, body) => {
+    const res = await PATCH(postRequest(body));
+
+    expect(res.status).toBe(400);
+    expect(mocks.sql.calls).toHaveLength(0);
+  });
+});
+
+describe("PATCH /api/words – labels", () => {
+  // The body arrives unnormalized; the row is what the database computed.
+  // Kept different, so a route echoing its input cannot pass.
+  const BODY = { id: 7, addLabels: ["  Chapter  3 "], removeLabels: ["food"] };
+  const ROW = { id: 7, labels: ["Animals", "Chapter 3"] };
+
+  it("returns 401 when signed out", async () => {
+    mocks.session = null;
+    expect((await PATCH(postRequest(BODY))).status).toBe(401);
+    expect(mocks.sql.calls).toHaveLength(0);
+  });
+
+  it("sends the changes, normalized, scoped to the session's user", async () => {
+    mocks.sql = fakeSql([[ROW]]);
+    await PATCH(postRequest({ ...BODY, user_id: "someone-else" }));
+
+    expect(mocks.sql.calls[0].values).toEqual([["food"], ["Chapter 3"], 7, "u1"]);
+  });
+
+  it("returns the stored labels, not the body it was sent", async () => {
+    mocks.sql = fakeSql([[ROW]]);
+    const res = await PATCH(postRequest(BODY));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).word).toEqual(ROW);
+  });
+
+  it("computes the list from the row's own column, and writes nothing else", async () => {
+    // Computed inside the UPDATE, so two edits racing onto one row both land.
+    mocks.sql = fakeSql([[ROW]]);
+    await PATCH(postRequest(BODY));
+
+    const { text } = mocks.sql.calls[0];
+    expect(text).toMatch(/^UPDATE words SET labels = ARRAY\(\s+SELECT l FROM unnest\(labels\)/);
+    expect(text).toContain("RETURNING id, labels");
+    expect(text).not.toMatch(/example|next_review_at|translations/);
+  });
+
+  it("takes only additions, or only removals", async () => {
+    mocks.sql = fakeSql([[ROW], [ROW]]);
+    await PATCH(postRequest({ id: 7, addLabels: ["Food"] }));
+    await PATCH(postRequest({ id: 7, removeLabels: ["Food"] }));
+
+    expect(mocks.sql.calls.map((c) => c.values.slice(0, 2))).toEqual([[[], ["Food"]], [["Food"], []]]);
+  });
+
+  it("returns 404 when the word is not the user's", async () => {
+    mocks.sql = fakeSql([[]]);
+    expect((await PATCH(postRequest(BODY))).status).toBe(404);
+  });
+
+  it("answers 422 when the word would carry more labels than allowed", async () => {
+    mocks.sql = fakeSql([Object.assign(new Error("check"), { code: "23514" })]);
+    expect((await PATCH(postRequest(BODY))).status).toBe(422);
+  });
+
+  it.each([
+    ["a missing id", { ...BODY, id: undefined }],
+    ["nothing to change", { id: 7, addLabels: [], removeLabels: [] }],
+    ["a blank label", { id: 7, addLabels: [" "] }],
+    ["a non-array", { id: 7, addLabels: "Food" }],
+    ["the same label added and removed", { id: 7, addLabels: ["Food"], removeLabels: ["FOOD"] }],
+    ["an example change alongside", { ...BODY, example: "Minä juoksin." }],
+    ["a null body", null],
+    ["a string body", "Food"],
   ])("rejects %s without touching the database", async (_label, body) => {
     const res = await PATCH(postRequest(body));
 
