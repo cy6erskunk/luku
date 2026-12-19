@@ -116,7 +116,6 @@ export default function ReadStage({
   );
 }
 
-const chipButton = { background: "none", border: "none", color: "inherit", font: "inherit", cursor: "pointer", whiteSpace: "nowrap" };
 const barButton = { background: "none", border: "1px solid rgba(255,255,255,0.1)", color: "#8a837c", borderRadius: 6, padding: "3px 9px", fontSize: 11, cursor: "pointer", fontFamily: "Georgia,serif", flexShrink: 0 };
 
 /**
@@ -154,16 +153,16 @@ function ActiveLabelBar({ activeLabel, labelNames, onSetActiveLabel }) {
         : activeLabel
         ? (<>
             <span style={{ flexShrink: 0 }}>Words you add are labelled</span>
-            {/* One chip, never wrapped: the name opens the field to change it,
-                the × stops labelling. A long name is cut with an ellipsis
-                rather than broken across lines. */}
-            <span style={{ display: "inline-flex", alignItems: "center", minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap", color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.3)", borderRadius: 12, fontFamily: "monospace", fontSize: 11 }}>
+            {/* The chip and its × sit together and never wrap: the name opens
+                the field to change it, the × beside it stops labelling. A long
+                name is cut with an ellipsis rather than broken across lines. */}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, maxWidth: "100%", whiteSpace: "nowrap" }}>
               <button
                 ref={openerRef}
                 onClick={() => setEditing(true)}
                 aria-label={`${activeLabel}, change label`}
                 title="Change label"
-                style={{ ...chipButton, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", padding: "2px 4px 2px 9px" }}
+                style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer", color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.3)", borderRadius: 12, padding: "3px 10px", fontFamily: "monospace", fontSize: 11 }}
               >
                 {activeLabel}
               </button>
@@ -171,7 +170,7 @@ function ActiveLabelBar({ activeLabel, labelNames, onSetActiveLabel }) {
                 onClick={() => { onSetActiveLabel(null); refocusRef.current = true; }}
                 aria-label={`Stop labelling words ${activeLabel}`}
                 title="Stop labelling"
-                style={{ ...chipButton, flexShrink: 0, fontSize: 13, lineHeight: 1, padding: "2px 8px 2px 3px", color: "#5a8aa8" }}
+                style={{ ...barButton, flexShrink: 0, width: 24, height: 24, padding: 0, borderRadius: 12, fontSize: 14, lineHeight: 1 }}
               >
                 ×
               </button>
