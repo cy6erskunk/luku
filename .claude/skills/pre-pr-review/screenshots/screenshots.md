@@ -80,8 +80,9 @@ At full-screen size, a glyph a few pixels off centre is invisible. Check for:
   kind;
 - a state that looks the same as another one it should differ from
   (pressed vs not, disabled vs enabled);
-- contrast: text dimmer than `#6a645e` on the `#0f1117` background is hard
-  to read;
+- contrast: small text needs 4.5:1 against the `#0f1117` background.
+  The muted grey `#8a837c` is 5.0:1, while `#6a645e` is only 3.2:1. Compute
+  the ratio for a new colour rather than judging it by eye;
 - leftovers: the Next dev indicator, an error overlay, placeholder data.
 
 Each problem you find is a finding in the report (step 6 of SKILL.md), with
