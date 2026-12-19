@@ -17,7 +17,7 @@ const { PATCH, DELETE } = await import("../route.js");
 
 const patchRequest = (body) => ({ json: () => Promise.resolve(body) });
 const deleteRequest = (name) =>
-  ({ url: `https://luku.test/api/words/labels${name === undefined ? "" : `?name=${encodeURIComponent(name)}`}` });
+  ({ url: `https://app.test/api/words/labels${name === undefined ? "" : `?name=${encodeURIComponent(name)}`}` });
 
 // What the database answers: the changed words' labels, already rewritten.
 const CHANGED = [{ id: 7, labels: ["Chapter III", "Food"] }, { id: 9, labels: ["Chapter III"] }];

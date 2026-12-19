@@ -124,7 +124,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
             type="range" min={MIN_ASPECT} max={MAX_ASPECT} step="0.05" value={cropAspect}
             onChange={(e) => setCropAspect(parseFloat(e.target.value))}
             aria-label="Crop shape, tall to wide"
-            className="luku-ratio"
+            className="app-ratio"
             style={{ flex: 1, minWidth: 0, height: 44, padding: "8px 0", touchAction: "pan-y" }}
           />
           <button
@@ -138,11 +138,11 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
             tall as the thumb, drawing its line with a gradient, so the thumb
             never overflows the input and gets clipped. */}
         <style>{`
-          .luku-ratio { -webkit-appearance: none; appearance: none; background: transparent; margin: 0; cursor: pointer; }
-          .luku-ratio::-webkit-slider-runnable-track { height: 28px; background: linear-gradient(transparent 11px, rgba(74,124,158,0.35) 11px, rgba(74,124,158,0.35) 17px, transparent 17px); }
-          .luku-ratio::-moz-range-track { height: 28px; background: linear-gradient(transparent 11px, rgba(74,124,158,0.35) 11px, rgba(74,124,158,0.35) 17px, transparent 17px); }
-          .luku-ratio::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #4a7c9e; border: 2px solid #e8e0d5; }
-          .luku-ratio::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #4a7c9e; border: 2px solid #e8e0d5; }
+          .app-ratio { -webkit-appearance: none; appearance: none; background: transparent; margin: 0; cursor: pointer; }
+          .app-ratio::-webkit-slider-runnable-track { height: 28px; background: linear-gradient(transparent 11px, rgba(74,124,158,0.35) 11px, rgba(74,124,158,0.35) 17px, transparent 17px); }
+          .app-ratio::-moz-range-track { height: 28px; background: linear-gradient(transparent 11px, rgba(74,124,158,0.35) 11px, rgba(74,124,158,0.35) 17px, transparent 17px); }
+          .app-ratio::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #4a7c9e; border: 2px solid #e8e0d5; }
+          .app-ratio::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #4a7c9e; border: 2px solid #e8e0d5; }
         `}</style>
         <div style={{ display: "flex", gap: 10, width: "100%", maxWidth: 400, marginBottom: 10 }}>
           <button onClick={() => setCropAspect(HORIZONTAL)} style={{ ...Bg, flex: 1, opacity: cropAspect === HORIZONTAL ? 1 : 0.5 }}>▬ Horizontal</button>
@@ -226,7 +226,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
           <h2 style={{ fontSize: compactScan ? 18 : 24, fontWeight: 400, margin: "0 0 4px" }}>Photograph a Finnish page</h2>
           <p style={{ color: "#6b645e", marginBottom: 14, fontSize: 13, lineHeight: 1.6 }}>
             Take a photo or upload an image. Text will be extracted locally.
-            <span className="luku-drop-hint"> Or drop an image here.</span>
+            <span className="app-drop-hint"> Or drop an image here.</span>
           </p>
           <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
           <input ref={camRef} type="file" accept="image/*" capture="environment" onChange={onFile} style={{ display: "none" }} />
@@ -259,8 +259,8 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
       </div>
       {/* Only a mouse can drag a file in, so only a mouse is told it can. */}
       <style>{`
-        .luku-drop-hint { display: none; }
-        @media (hover: hover) and (pointer: fine) { .luku-drop-hint { display: inline; } }
+        .app-drop-hint { display: none; }
+        @media (hover: hover) and (pointer: fine) { .app-drop-hint { display: inline; } }
       `}</style>
     </div>
   );

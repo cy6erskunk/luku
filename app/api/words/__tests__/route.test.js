@@ -30,7 +30,7 @@ const WORD = {
 
 const postRequest = (body) => ({ json: () => Promise.resolve(body) });
 const deleteRequest = (id) =>
-  ({ url: `https://luku.test/api/words${id === undefined ? "" : `?id=${encodeURIComponent(id)}`}` });
+  ({ url: `https://app.test/api/words${id === undefined ? "" : `?id=${encodeURIComponent(id)}`}` });
 
 beforeEach(() => {
   mocks.session = { user: { id: "u1" } };

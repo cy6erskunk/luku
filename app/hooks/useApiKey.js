@@ -6,7 +6,7 @@ import { useState, useCallback } from "react";
  * one reader's key to whoever signed in next on the same browser, and every
  * translation would be billed to its owner with nothing on screen to say so.
  */
-export const apiKeyStorageKey = (userId) => `luku_api_key:${userId}`;
+export const apiKeyStorageKey = (userId) => `anthropic_api_key:${userId}`;
 
 function readKey(userId) {
   if (!userId) return "";

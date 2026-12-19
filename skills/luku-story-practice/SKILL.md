@@ -202,7 +202,7 @@ function pickVoice(){
   const fi=vs.filter(v=>/^fi(-|_|$)/i.test(v.lang)).sort((a,b)=>score(b)-score(a));
   document.getElementById('warn').hidden=fi.length>0;
   document.getElementById('voiceWrap').hidden=fi.length===0;
-  let saved=null; try{saved=localStorage.getItem('luku-voice');}catch(e){}
+  let saved=null; try{saved=localStorage.getItem('story-voice');}catch(e){}
   const want=(voice&&voice.voiceURI)||saved;
   sel.innerHTML='';
   fi.forEach(v=>{const o=document.createElement('option');o.value=v.voiceURI;o.textContent=label(v);sel.appendChild(o);});
@@ -211,7 +211,7 @@ function pickVoice(){
 }
 sel.onchange=()=>{
   const v=synth&&synth.getVoices().find(x=>x.voiceURI===sel.value); if(!v)return;
-  voice=v; try{localStorage.setItem('luku-voice',v.voiceURI);}catch(e){}
+  voice=v; try{localStorage.setItem('story-voice',v.voiceURI);}catch(e){}
   stop(); utter('Hei! Tämä on uusi ääni.',()=>{});
 };
 if(synth){pickVoice(); synth.onvoiceschanged=pickVoice;} else {const w=document.getElementById('warn');w.textContent='This browser cannot read text aloud. Try opening the page in Safari or Chrome.';w.hidden=false;}

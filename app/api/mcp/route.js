@@ -49,7 +49,7 @@ function wwwAuthenticate() {
     return challenge();
   } catch (e) {
     Sentry.captureException(e);
-    return 'Bearer realm="luku"';
+    return 'Bearer realm="mcp"';
   }
 }
 

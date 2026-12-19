@@ -48,12 +48,12 @@ describe("protected-resource metadata", () => {
   });
 
   it("names Neon Auth as the authorization server for the MCP endpoint", async () => {
-    const { route } = await load("https://luku.test/api/mcp");
+    const { route } = await load("https://app.test/api/mcp");
     const res = route.GET();
     const body = await res.json();
 
     expect(res.status).toBe(200);
-    expect(body.resource).toBe("https://luku.test/api/mcp");
+    expect(body.resource).toBe("https://app.test/api/mcp");
     expect(body.authorization_servers).toEqual(["https://auth.test/neondb/auth"]);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
@@ -63,7 +63,7 @@ describe("protected-resource metadata", () => {
     // rewrites /.well-known/oauth-protected-resource/* here. If @neon/oauth
     // ever computes the URL differently, a client follows the challenge into
     // a 404.
-    const { oauth } = await load("https://luku.test/api/mcp");
+    const { oauth } = await load("https://app.test/api/mcp");
 
     expect(new URL(oauth.getMcpAuth().resourceMetadataUrl).pathname)
       .toBe("/.well-known/oauth-protected-resource/api/mcp");
@@ -72,7 +72,7 @@ describe("protected-resource metadata", () => {
   it("is reached through the rewrite from the URL the challenge names", async () => {
     // Without the rewrite, every OAuth client on a deployment that opted in
     // would hit a 404 at discovery and could not connect.
-    const { oauth } = await load("https://luku.test/api/mcp");
+    const { oauth } = await load("https://app.test/api/mcp");
     const named = new URL(oauth.getMcpAuth().resourceMetadataUrl).pathname;
 
     expect(await rewriteOf(named)).toBe("/api/mcp/metadata");

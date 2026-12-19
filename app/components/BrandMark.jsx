@@ -12,9 +12,9 @@ export default function BrandMark({ onClick }) {
       <LukuLogo size={32} />
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 15, fontWeight: 600 }}>Luku</div>
-        <div className="luku-tagline" style={{ fontSize: 9, color: "#555", letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap" }}>AI Finnish Reader</div>
+        <div className="app-tagline" style={{ fontSize: 9, color: "#555", letterSpacing: "0.1em", textTransform: "uppercase", whiteSpace: "nowrap" }}>AI Finnish Reader</div>
       </div>
-      <style>{`@media (max-width: 460px) { .luku-tagline { display: none; } }`}</style>
+      <style>{`@media (max-width: 460px) { .app-tagline { display: none; } }`}</style>
     </div>
   );
 }

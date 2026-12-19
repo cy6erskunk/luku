@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 export default function LukuLogo({ size = 32, style }) {
-  const gradId = `lukuGrad-${useId()}`;
+  const gradId = `logoGrad-${useId()}`;
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-label="Luku" role="img" style={style}>
       <defs>

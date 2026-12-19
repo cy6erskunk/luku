@@ -18,7 +18,7 @@ const { GET, POST, DELETE } = await import("../route.js");
 
 const postRequest = (body) => ({ json: () => (body === undefined ? Promise.reject(new Error("no body")) : Promise.resolve(body)) });
 const deleteRequest = (id) =>
-  ({ url: `https://luku.test/api/mcp/tokens${id === undefined ? "" : `?id=${encodeURIComponent(id)}`}` });
+  ({ url: `https://app.test/api/mcp/tokens${id === undefined ? "" : `?id=${encodeURIComponent(id)}`}` });
 
 beforeEach(() => {
   mocks.session = { user: { id: "u1" } };
@@ -46,7 +46,7 @@ describe("GET /api/mcp/tokens", () => {
     afterEach(() => vi.unstubAllEnvs());
 
     it("says OAuth is on when the deployment opted in", async () => {
-      vi.stubEnv("MCP_OAUTH_RESOURCE", "https://luku.test/api/mcp");
+      vi.stubEnv("MCP_OAUTH_RESOURCE", "https://app.test/api/mcp");
       const res = await GET();
       expect((await res.json()).oauth).toBe(true);
     });
@@ -81,7 +81,7 @@ describe("POST /api/mcp/tokens", () => {
     const res = await POST(postRequest({ label: "Laptop" }));
 
     const { token } = await res.json();
-    expect(token).toMatch(/^luku_mcp_/);
+    expect(token).toMatch(/^mcp_pat_/);
     // The response is the only place the plaintext exists; the statement that
     // stored it must not carry it.
     expect(JSON.stringify(mocks.sql.calls[0])).not.toContain(token);
@@ -100,7 +100,7 @@ describe("POST /api/mcp/tokens", () => {
     const res = await POST(postRequest(undefined));
 
     expect(res.status).toBe(200);
-    expect((await res.json()).token).toMatch(/^luku_mcp_/);
+    expect((await res.json()).token).toMatch(/^mcp_pat_/);
   });
 
   it("returns the token's short id so the panel can match it to a row", async () => {

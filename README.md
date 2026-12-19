@@ -298,7 +298,7 @@ hash, so the panel cannot show it to you twice. Then:
 
 ```bash
 claude mcp add --transport http luku https://your-app.vercel.app/api/mcp \
-  --header "Authorization: Bearer luku_mcp_..."
+  --header "Authorization: Bearer mcp_pat_..."
 ```
 
 `/mcp` in Claude Code should then list five tools: `list_words`, `get_word`,
@@ -314,13 +314,13 @@ connector** and give it:
 |---|---|
 | MCP server URL | `https://your-app.vercel.app/api/mcp` |
 | Authentication | **No sign-in** |
-| Request headers | name `authorization`, value `Bearer luku_mcp_...` |
+| Request headers | name `authorization`, value `Bearer mcp_pat_...` |
 
 "No sign-in" is the right answer even though the server does require a token:
 it means *no OAuth*, and the token travels in the header instead. Enter the
 value with `Bearer ` and the trailing space included — Claude sends the header
 verbatim and adds no scheme of its own, so a bare token arrives as
-`Authorization: luku_mcp_...` and is refused.
+`Authorization: mcp_pat_...` and is refused.
 
 Three things that will bite otherwise:
 
@@ -346,7 +346,7 @@ If the **Request headers** section is missing, bridge the endpoint locally with
       "args": [
         "-y", "mcp-remote",
         "https://your-app.vercel.app/api/mcp",
-        "--header", "Authorization: Bearer luku_mcp_..."
+        "--header", "Authorization: Bearer mcp_pat_..."
       ]
     }
   }
@@ -390,7 +390,7 @@ Then check it from a terminal:
 
 ```bash
 curl -si -X POST https://your-app.vercel.app/api/mcp | grep -i www-authenticate
-# Bearer realm="luku", resource_metadata="https://your-app.vercel.app/.well-known/oauth-protected-resource/api/mcp"
+# Bearer realm="mcp", resource_metadata="https://your-app.vercel.app/.well-known/oauth-protected-resource/api/mcp"
 curl -s https://your-app.vercel.app/.well-known/oauth-protected-resource/api/mcp
 # {"resource":"https://your-app.vercel.app/api/mcp","authorization_servers":["https://…neonauth…/neondb/auth"]}
 ```

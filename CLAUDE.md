@@ -130,8 +130,8 @@ All domain state lives in custom hooks:
 
 | Hook | Owns |
 |------|------|
-| `useApiKey` | `savedKey` + localStorage persistence, under `luku_api_key:<userId>` |
-| `useSession` | Per-scan translation cache + localStorage persistence, under `luku_session:<userId>` |
+| `useApiKey` | `savedKey` + localStorage persistence, under `anthropic_api_key:<userId>` |
+| `useSession` | Per-scan translation cache + localStorage persistence, under `reader_session:<userId>` |
 | `useWords` | `dbWords`, `loadingWords`, `loadError`, word CRUD |
 | `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse` / `reverse-practice`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
 | `useImageProcessing` | `busy`, `step`, `err`, `preview`, `ocrProgress`, `ocrSource`, all crop state |
@@ -283,7 +283,7 @@ what matters when changing it:
   what makes the `user_id` it resolves trustworthy downstream, exactly as the
   webhook secret is what makes Telegram's `from.id` trustworthy. Never add an
   endpoint here that takes a user id from a caller.
-- **Two credentials, one identity.** A `luku_mcp_` token is minted by
+- **Two credentials, one identity.** A `mcp_pat_` token is minted by
   `/api/mcp/tokens`, which *is* session-authenticated, and the `user_id` frozen
   into the row is whatever `getSession()` reported at that moment. An OAuth
   access token is issued by Neon Auth itself after the reader signs in on
@@ -292,7 +292,7 @@ what matters when changing it:
   credential reaches.
 - **Keep the auth seam one function wide.** The route's only auth step is
   `authenticate()` (`lib/mcp/authenticate.js`): "header → `user_id`". The
-  `luku_mcp_` prefix routes a token to the hashed lookup and anything else to
+  `mcp_pat_` prefix routes a token to the hashed lookup and anything else to
   the verifier, so a panel token never waits on Neon and an access token never
   touches the database. Neither `lib/mcp/protocol.js` nor `lib/mcp/tools.js`
   knows which credential it was; they take a `userId`.
