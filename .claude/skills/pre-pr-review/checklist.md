@@ -70,8 +70,11 @@ request*, answered here explicitly:
       (`HeaderMenu`, `useDialog`) hears the same key. Closing returns focus
       to the opener after the closing render. (F9)
 - [ ] State lives as long as the promise the UI makes. (F21)
-- [ ] Deleting or invalidating something clears every other place on screen
-      that shows it. (F17 — open)
+- [ ] Deleting, renaming or invalidating something updates every other place
+      that shows *or remembers* it — other state, localStorage — in the same
+      handler. (F17, F48)
+- [ ] An in-flight guard is keyed per item it protects, and anything it
+      refuses says so. (F50 — open)
 
 ## Failure surfaces — any new `catch`, write, or route error path
 
@@ -101,7 +104,9 @@ request*, answered here explicitly:
 ## Accessibility — `app/components/**`
 
 - [ ] Every declared ARIA role has the keyboard behaviour it promises (§11).
-- [ ] Dialogs use `useDialog`; focus never falls to `<body>` on close.
+- [ ] Dialogs use `useDialog`; focus never falls to `<body>` on close, nor
+      when the element it returns to is gone after a write (filtered away,
+      deleted). (F49 — open)
 - [ ] Controls have accessible names, and tests query by them.
 
 ## API routes — `app/api/**`

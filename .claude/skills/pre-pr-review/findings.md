@@ -175,7 +175,7 @@ Check: write files with the editor tools, not shell heredocs; reread any
 code block in docs as it will render.
 
 ## F17 — A displayed value outlives the thing it describes
-PR #156 · Claude review · UI state · fixed · open
+PR #156 · Claude review · UI state · fixed · promoted
 What happened: after revoking the token just minted, the "copy it now" box
 still offered the dead credential.
 Missed because: the mint display and the revoke list were separate state.
@@ -566,3 +566,35 @@ loading screens as one sequence.
 Check: a component with mount-time state (a delay, an animation, a timer)
 rendered from more than one place — can those places follow each other, and
 does the remount reset something the reader can see?
+
+## F48 — Remembered state names a thing a rename or delete changed
+PR (this branch, labels UI) · self-review (`/code-review`) · UI state · fixed · promoted
+What happened: renaming or removing a label in the word list left the
+reader's active label (`useActiveLabel`, also in localStorage) on the old
+name, so the next word added while reading brought the old label back.
+Missed because: the rename updated every row that showed the label; the one
+place that *remembered* it was a different hook. A recurrence of F17.
+Check: when this UI renames, deletes or invalidates something, is every
+other place that shows *or remembers* it (other state, localStorage)
+updated in the same handler?
+
+## F49 — A focus target that the write itself takes off screen
+PR (this branch, labels UI) · self-review (`/code-review`) · Accessibility · fixed · open
+What happened: in the word list filtered to a label, removing that label
+from a row removed the row, and with it the "+ label" button focus was meant
+to return to; focus fell to `<body>` inside the modal.
+Missed because: the return target was chosen for the unfiltered list; the
+filter that hides the row after the write was not considered.
+Check: where does focus go if the element it returns to is gone after the
+write lands (filtered away, deleted, last of its kind)? Fall back to
+something always present.
+
+## F50 — A one-slot in-flight guard silently refuses the next item
+PR (this branch, labels UI) · self-review · Async UI · fixed · open
+What happened: the popup's "+ Label" kept one in-flight word id and returned
+early while it was set, so tapping on to the next word and pressing it did
+nothing and said nothing.
+Missed because: the guard was written against a double click on one word,
+not two words in quick succession.
+Check: an in-flight guard — is it keyed per item it protects, and does
+anything it refuses say so?
