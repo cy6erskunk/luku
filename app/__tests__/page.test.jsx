@@ -1003,6 +1003,18 @@ describe("narrowing review to a label", () => {
     expect(screen.queryByRole("group", { name: "Review words with label" })).toBeNull();
   });
 
+  it("lists labels with the most words due first, so they are in view before the row scrolls", async () => {
+    mockApi({ words: [
+      { ...WORD, id: 1, labels: ["Aamu"], next_review_at: AHEAD },
+      { ...WORD, id: 2, labels: ["Zeta"] },
+      { ...WORD, id: 3, labels: ["Myöhä", "Zeta"] },
+      { ...WORD, id: 4, labels: ["Myöhä"], next_review_at: AHEAD },
+    ] });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    expect(within(scopeRow()).getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Zeta · 2 due", "Myöhä · 1 due", "Aamu"]);
+  });
+
   it("draws the due pass only from the label's words, and names the label in the pass", async () => {
     mockApi({ words: WORDS });
     render(<Luku />);
@@ -1022,6 +1034,8 @@ describe("narrowing review to a label", () => {
     await screen.findByRole("button", { name: /Review 2 due words/ });
 
     fireEvent.click(within(scopeRow()).getByRole("button", { name: "Luonto" }));
+    // Not "nothing is due": the row shows Ch 3 with a word due.
+    expect(screen.getAllByText(/Nothing with this label is due right now/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Repeat 1 word" }));
     expect(screen.getByText("metsä")).toBeTruthy();
   });

@@ -218,11 +218,15 @@ function LukuApp({ user }) {
   // Words freshly added this session get their own review pass, so keep them
   // out of the regular due queue until the user is done triaging them.
   const dueWords = allDueWords.filter((w) => !newWordIds.has(w.id));
-  // Each label with its count of words due, for the home screen's scope row.
-  const reviewLabels = labels.map((l) => ({
-    name: l.name,
-    due: words.dbWords.filter((w) => hasLabel(w, l.name) && isDue(w) && !newWordIds.has(w.id)).length,
-  }));
+  // Each label with its count of words due, for the home screen's scope row:
+  // those with the most due first, so the ones with work waiting are in view
+  // before the row has to scroll; the rest keep allLabels' alphabetical order.
+  const reviewLabels = labels
+    .map((l) => ({
+      name: l.name,
+      due: words.dbWords.filter((w) => hasLabel(w, l.name) && isDue(w) && !newWordIds.has(w.id)).length,
+    }))
+    .sort((a, b) => b.due - a.due);
   const savedBases = new Set(words.dbWords.map((w) => w.base));
   // The saved word the popup shows, if it is on the list, and whether it
   // carries the active label: the popup offers to add it, or says it has it.
