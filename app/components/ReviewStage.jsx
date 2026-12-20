@@ -162,7 +162,9 @@ export default function ReviewStage({
         <div style={{ fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 14, fontFamily: "monospace" }}>{stepLabel}</div>
         <div style={{ textAlign: "center", padding: "50px 0" }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}>✓</div>
-          <div style={{ color: "#6b645e", fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>All caught up!<br />No words due for review.</div>
+          {/* Narrowed to a label, "no words due" would be false while words under
+              other labels wait. */}
+          <div style={{ color: "#6b645e", fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>All caught up!<br />{scopeLabel ? `No words labelled “${scopeLabel}” are due.` : "No words due for review."}</div>
           <div style={{ color: "#4a4040", fontSize: 12, marginBottom: 20 }}>{dbWords.length} {plural(dbWords.length, "word", "words")} in your vocabulary.</div>
           {repeatWords?.length > 0 && (
             <button onClick={onStartRepeat} style={{ ...Bp, padding: "9px 20px", marginBottom: 10, width: "100%" }}>

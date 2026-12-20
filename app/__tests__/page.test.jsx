@@ -1040,6 +1040,25 @@ describe("narrowing review to a label", () => {
     expect(screen.getByText("metsä")).toBeTruthy();
   });
 
+  it("says an empty narrowed pass has nothing due for the label, not for every word", async () => {
+    // Reached from the read stage's review button while the label has nothing due.
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: "Luonto" }));
+
+    const file = new File(["x"], "page.jpg", { type: "image/jpeg" });
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    fireEvent.click(screen.getByRole("button", { name: "Done Reading → Review" }));
+
+    expect(screen.getByText(/No words labelled “Luonto” are due/)).toBeTruthy();
+    expect(screen.queryByText(/No words due for review/)).toBeNull();
+  });
+
   it("narrows reverse practice to the label too", async () => {
     const unlocked = { review_count: 2, next_review_at: AHEAD, reverse: null };
     mockApi({ words: [{ ...WORDS[0], ...unlocked }, { ...WORDS[1], ...unlocked }, WORDS[2]] });
