@@ -4,11 +4,11 @@ import { wordForms } from "../lib/utils.js";
 import { useDialog } from "../hooks/useDialog.js";
 import { allLabels, hasLabel, sameLabel, wordLabels } from "../../lib/shared/labels.js";
 import LabelInput from "./LabelInput.jsx";
+import { pickChip } from "../lib/styles.js";
 
 const POS_CLR = { verb: "#7a9e7e", noun: "#9e8a7a", adjective: "#7a8a9e", adverb: "#9e7a9e" };
 
 const smallButton = { background: "none", border: "1px solid rgba(255,255,255,0.1)", color: "#6b645e", borderRadius: 6, padding: "4px 9px", fontSize: 11, cursor: "pointer", fontFamily: "Georgia,serif", flexShrink: 0 };
-const filterChip = (on) => ({ fontSize: 11, padding: "3px 9px", borderRadius: 20, cursor: "pointer", fontFamily: "Georgia,serif", whiteSpace: "nowrap", background: on ? "rgba(74,124,158,0.25)" : "rgba(255,255,255,0.03)", border: `1px solid ${on ? "rgba(74,124,158,0.6)" : "rgba(255,255,255,0.08)"}`, color: on ? "#b8d6e8" : "#8a837c" });
 const labelChip = { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10, color: "#7ab4d4", background: "rgba(74,124,158,0.1)", border: "1px solid rgba(74,124,158,0.25)", borderRadius: 10, padding: "1px 4px 1px 7px", fontFamily: "monospace" };
 
 /**
@@ -140,9 +140,9 @@ export default function WordList({ words, onClose, onDelete, onSetLabels, onRena
         {labelTools && labels.length > 0 && (
           <div style={{ padding: "10px 20px", borderBottom: "1px solid rgba(255,255,255,0.07)", display: "flex", flexDirection: "column", gap: 8 }}>
             <div role="group" aria-label="Show words with label" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button ref={refFor("filter:all")} aria-pressed={current == null} onClick={() => { setFilter(null); setEditing(null); }} style={filterChip(current == null)}>All</button>
+              <button ref={refFor("filter:all")} aria-pressed={current == null} onClick={() => { setFilter(null); setEditing(null); }} style={pickChip(current == null)}>All</button>
               {labels.map((l) => (
-                <button key={l.name} aria-pressed={current === l.name} onClick={() => { setFilter(l.name); setEditing(null); }} style={filterChip(current === l.name)}>
+                <button key={l.name} aria-pressed={current === l.name} onClick={() => { setFilter(l.name); setEditing(null); }} style={pickChip(current === l.name)}>
                   {l.name} <span style={{ opacity: 0.6 }}>{l.count}</span>
                 </button>
               ))}

@@ -120,6 +120,10 @@ function LukuApp({ user }) {
   // Words whose "+ Label" from the popup is out, so their popup can say so.
   // A set: the reader can tap on to the next word before one lands.
   const [taggingIds, setTaggingIds] = useState(() => new Set());
+  // The label review is narrowed to, chosen on the home screen; null for every
+  // word. Held for the sitting, not stored: a narrowed list left over from
+  // yesterday would read "all caught up" while other words wait.
+  const [reviewLabel, setReviewLabel] = useState(null);
 
   const handleTextReady = useCallback((rawText, { resetSession = false } = {}) => {
     setText(rawText);
@@ -202,11 +206,23 @@ function LukuApp({ user }) {
   // instead; a failure raised inside a dialog is that dialog's to report.
   const dialogOpen = showWordList || showTelegram || showMcp || showReminders;
   const noticeMessage = !notice || dialogOpen || (notice.stage != null && notice.stage !== stage) ? "" : notice.message;
-  const allDueWords = words.dbWords.filter((w) => isDue(w));
+  // Every pass drawn from the home screen comes from these: the whole list,
+  // or the words carrying the label review is narrowed to. A label no word
+  // carries any more (removed from each, say) falls back to the whole list.
+  const labels = allLabels(words.dbWords);
+  const scopeLabel = reviewLabel ? labels.find((l) => sameLabel(l.name, reviewLabel))?.name ?? null : null;
+  const inScope = scopeLabel ? (w) => hasLabel(w, scopeLabel) : null;
+  const scopedWords = inScope ? words.dbWords.filter(inScope) : words.dbWords;
+  const allDueWords = scopedWords.filter((w) => isDue(w));
   const newWords = words.dbWords.filter((w) => newWordIds.has(w.id));
   // Words freshly added this session get their own review pass, so keep them
   // out of the regular due queue until the user is done triaging them.
   const dueWords = allDueWords.filter((w) => !newWordIds.has(w.id));
+  // Each label with its count of words due, for the home screen's scope row.
+  const reviewLabels = labels.map((l) => ({
+    name: l.name,
+    due: words.dbWords.filter((w) => hasLabel(w, l.name) && isDue(w) && !newWordIds.has(w.id)).length,
+  }));
   const savedBases = new Set(words.dbWords.map((w) => w.base));
   // The saved word the popup shows, if it is on the list, and whether it
   // carries the active label: the popup offers to add it, or says it has it.
@@ -223,7 +239,7 @@ function LukuApp({ user }) {
       }
     : null;
   const repeatWords = allDueWords.length === 0
-    ? [...words.dbWords].sort((a, b) => (a.interval_days ?? 0) - (b.interval_days ?? 0)).slice(0, 5)
+    ? [...scopedWords].sort((a, b) => (a.interval_days ?? 0) - (b.interval_days ?? 0)).slice(0, 5)
     : [];
 
   const startDuePass = (due) => {
@@ -334,16 +350,16 @@ function LukuApp({ user }) {
   // Read during render, like isDue above: the counts follow the clock. One
   // entry point serves both passes: the graded one while it has cards, and
   // the ungraded practice pass once nothing is left to grade.
-  const { graded: reverseGraded, count: reverseCount } = reverseOffer(words.dbWords);
+  const { graded: reverseGraded, count: reverseCount } = reverseOffer(words.dbWords, undefined, { scope: inScope });
 
   const handleStartReverse = () => {
     if (words.loadingWords || review.grading) return;
     if (reverseGraded) {
-      const pool = pickReversePass(words.dbWords);
+      const pool = pickReversePass(words.dbWords, { scope: inScope });
       if (pool.length === 0) return;
       review.startReverse(pool);
     } else {
-      const pool = pickReversePractice(words.dbWords, reversePracticeSeenRef.current);
+      const pool = pickReversePractice(words.dbWords, reversePracticeSeenRef.current, { scope: inScope });
       if (pool.length === 0) return;
       review.startReversePractice(pool);
     }
@@ -352,8 +368,8 @@ function LukuApp({ user }) {
   };
 
   const handleStartRepeat = () => {
-    if (words.loadingWords || review.grading || words.dbWords.length === 0) return;
-    const pool = [...words.dbWords]
+    if (words.loadingWords || review.grading || scopedWords.length === 0) return;
+    const pool = [...scopedWords]
       .sort((a, b) => (a.interval_days ?? 0) - (b.interval_days ?? 0))
       .slice(0, 15);
     review.startRepeat(shuffle(pool).slice(0, 5));
@@ -558,10 +574,12 @@ function LukuApp({ user }) {
   const handleRenameLabel = labelWrite("rename label", async (from, to) => {
     await words.renameLabel(from, to);
     setActiveLabel((current) => current && sameLabel(current, from) ? to : current);
+    setReviewLabel((current) => current && sameLabel(current, from) ? to : current);
   });
   const handleDeleteLabel = labelWrite("delete label", async (name) => {
     await words.deleteLabel(name);
     setActiveLabel((current) => current && sameLabel(current, name) ? null : current);
+    setReviewLabel((current) => current && sameLabel(current, name) ? null : current);
   });
 
   /**
@@ -706,7 +724,7 @@ function LukuApp({ user }) {
         </div>
       </div>
 
-      {stage === 0 && <ScanStage image={image} loadingWords={words.loadingWords} dueWords={dueWords} onStartReview={handleStartReview} repeatWords={repeatWords} onStartRepeat={handleStartRepeat} reverseCount={reverseCount} reverseGraded={reverseGraded} reverseUnlocked={reverseUnlocked(words.dbWords)} onStartReverse={handleStartReverse}
+      {stage === 0 && <ScanStage image={image} loadingWords={words.loadingWords} dueWords={dueWords} onStartReview={handleStartReview} repeatWords={repeatWords} onStartRepeat={handleStartRepeat} reverseCount={reverseCount} reverseGraded={reverseGraded} reverseUnlocked={reverseUnlocked(words.dbWords)} onStartReverse={handleStartReverse} labels={reviewLabels} reviewLabel={scopeLabel} onReviewLabel={setReviewLabel}
         // Someone who has just put the app on a Home Screen most likely came
         // for this; in a browser tab it waits until a review is finished.
         nudge={isInstalledApp() && !words.loadingWords ? reminderNudge : null} />}
@@ -732,7 +750,7 @@ function LukuApp({ user }) {
           onStartNewReview={handleStartNewReview}
           onAddApiKey={() => setChangingKey(true)}
           activeLabel={activeLabel}
-          labelNames={allLabels(words.dbWords).map((l) => l.name)}
+          labelNames={labels.map((l) => l.name)}
           onSetActiveLabel={setActiveLabel}
           labelOffer={labelOffer}
         />
@@ -748,6 +766,7 @@ function LukuApp({ user }) {
           isNewReview={review.isNewReview}
           isReverse={review.isReverse}
           isReversePractice={review.isReversePractice}
+          scopeLabel={review.isNewReview ? null : scopeLabel}
           reverseCount={reverseCount}
           reverseGraded={reverseGraded}
           onStartReverse={handleStartReverse}

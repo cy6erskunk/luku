@@ -212,3 +212,29 @@ describe("reverseOffer", () => {
     expect(reverseOffer([word(1, 0), word(2, 1)], NOW)).toEqual({ graded: false, count: 0 });
   });
 });
+
+describe("scope", () => {
+  const chapter = (w) => w.labels?.includes("Ch 3");
+  const tagged = (w) => ({ ...w, labels: ["Ch 3"] });
+
+  it("draws a graded pass only from words in scope", () => {
+    const ws = [tagged(word(1)), word(2), tagged(word(3, 0, { reverse: card(at(-HOUR)) })), word(4, 0, { reverse: card(at(-HOUR)) })];
+    expect(ids(pickReversePass(ws, { now: NOW, scope: chapter }))).toEqual([1, 3]);
+    expect(reverseCounts(ws, NOW, { scope: chapter })).toEqual({ due: 1, fresh: 1 });
+  });
+
+  it("counts today's cap over the whole list, so switching scope starts no extra cards", () => {
+    // The cap is spent by cards started today outside the scope.
+    const startedToday = many(REVERSE_NEW_PER_DAY, { reverse: card(at(24 * HOUR), at(-HOUR)) });
+    const ws = [...startedToday.map((w) => ({ ...w, id: w.id + 100 })), tagged(word(1))];
+    expect(reverseCounts(ws, NOW, { scope: chapter }).fresh).toBe(0);
+    expect(pickReversePass(ws, { now: NOW, scope: chapter })).toEqual([]);
+  });
+
+  it("draws ungraded practice only from words in scope", () => {
+    const ws = [tagged(word(1)), word(2), word(3)];
+    const offer = reverseOffer(ws.map((w) => ({ ...w, reverse: card(at(24 * HOUR)) })), NOW, { scope: chapter });
+    expect(offer).toEqual({ graded: false, count: 1 });
+    expect(ids(pickReversePractice(ws, new Set(), { now: NOW, scope: chapter }))).toEqual([1]);
+  });
+});

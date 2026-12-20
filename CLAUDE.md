@@ -50,7 +50,7 @@ app/
 │   ├── useReviewRequest.js     # Starts the due review when a reminder is tapped
 │   └── useImageProcessing.js  # File pick, crop UI, Tesseract OCR, AI rescan
 ├── components/
-│   ├── ScanStage.jsx           # Stage 0 — home: review entry points first, then a compact scan section; crop UI
+│   ├── ScanStage.jsx           # Stage 0 — home: review entry points (narrowed to a label from its scope row) first, then a compact scan section; crop UI
 │   ├── ReadStage.jsx           # Stage 1 — tappable text + TranslationPopup
 │   ├── ReviewStage.jsx         # Stage 2 — flashcard review (also the reverse pass)
 │   ├── ReverseButton.jsx       # Entry point for reverse practice: untagged when graded, "not graded" for practice
@@ -179,7 +179,7 @@ Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`,
 | `findExistingWord()` (`utils.js`) | Case-insensitive match on a base form or any recorded inflection |
 | `savedWordEntry()` (`utils.js`) | Shapes a saved word into popup fields, so tapping a word already on the list shows its stored translation immediately — while the form lookup runs, or without an API key at all |
 | `reportClientError()` (`report.js`) | Sends a browser-side failure to Sentry, which `onRequestError` cannot see; skipped while actually offline |
-| `Bp` / `Bg` (`styles.js`) | Shared primary and ghost button styles; `headerBar` is the header strip LukuApp and the loading skeleton share |
+| `Bp` / `Bg` (`styles.js`) | Shared primary and ghost button styles; `headerBar` is the header strip LukuApp and the loading skeleton share; `pickChip(on)` is a pressable label chip (word-list filter, home scope row) |
 | `authClient` (`authClient.js`) | Neon Auth browser client |
 
 ### Reverse cards
@@ -267,6 +267,17 @@ every word and filters there, so no label needs to be a row of its own.
 - A label typed in another case is saved under the spelling already in use
   (`LabelInput` maps it), so the UI does not create near-duplicates; the
   server would merge them on one word but not across words.
+- **Review can be narrowed to one label** from a row of chips on the home
+  screen, each with its count of words due. `reviewLabel` in `LukuApp` is
+  held for the sitting and not stored, since a narrowed list left over from
+  yesterday would read "all caught up" while other words wait. Every pass
+  drawn from home (due, repeat, reverse, ungraded practice) and the stage
+  buttons that start them draw from the scope, and the review header names
+  it. The new-words pass is not narrowed, since it is this scan's words.
+  `reverse.js` takes it as a `scope` predicate, but counts the daily cap on
+  new reverse cards over the whole list, or switching labels would start ten
+  more per label. A rename moves the scope with it; a label no word carries
+  any more falls back to every word.
 - No index: nothing filters by label on the server yet. Not on the bot or
   MCP yet.
 
