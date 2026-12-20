@@ -225,3 +225,66 @@ describe("ReadStage – word tap", () => {
     );
   });
 });
+
+describe("ReadStage – label for words added", () => {
+  const labelProps = (props = {}) => ({ onSetActiveLabel: vi.fn(), labelNames: ["Chapter 3", "Food"], ...props });
+
+  it("offers to start labelling when there is no label", () => {
+    const { onSetActiveLabel } = setup(labelProps());
+    fireEvent.click(screen.getByRole("button", { name: "+ Label the words you add" }));
+    const input = screen.getByRole("combobox", { name: "Label for words you add" });
+    fireEvent.change(input, { target: { value: "chapter 3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+
+    // The spelling already in use, not a near-duplicate.
+    expect(onSetActiveLabel).toHaveBeenCalledWith("Chapter 3");
+  });
+
+  it("names the label in use, and can stop it", () => {
+    const { onSetActiveLabel } = setup(labelProps({ activeLabel: "Chapter 3" }));
+    expect(screen.getByText(/Words you add are labelled/).parentElement.textContent).toContain("Chapter 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
+    expect(onSetActiveLabel).toHaveBeenCalledWith(null);
+  });
+
+  it("changes the label from the one in use, and returns focus on cancel", () => {
+    setup(labelProps({ activeLabel: "Chapter 3" }));
+    const change = screen.getByRole("button", { name: "Chapter 3, change label" });
+    fireEvent.click(change);
+    expect(screen.getByRole("combobox").value).toBe("Chapter 3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Chapter 3, change label" }));
+  });
+
+  it("shows the label as one chip, with no separate Change or Stop buttons", () => {
+    setup(labelProps({ activeLabel: "Seitsemän veljestä 1" }));
+    const name = screen.getByRole("button", { name: "Seitsemän veljestä 1, change label" });
+    expect(name.textContent).toBe("Seitsemän veljestä 1");
+    expect(name.parentElement.style.whiteSpace).toBe("nowrap");
+    expect(screen.getByRole("button", { name: "Stop labelling words Seitsemän veljestä 1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  });
+
+  it("moves focus to the start button once labelling is stopped", () => {
+    const props = labelProps({ activeLabel: "Chapter 3" });
+    const { rerender } = render(<ReadStage {...BASE_PROPS} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
+    rerender(<ReadStage {...BASE_PROPS} {...props} activeLabel={null} />);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "+ Label the words you add" }));
+  });
+
+  it("keeps its clicks from reaching the page, which would close the popup", () => {
+    const outer = vi.fn();
+    render(<div onClick={outer}><ReadStage {...BASE_PROPS} {...labelProps()} /></div>);
+    fireEvent.click(screen.getByRole("button", { name: "+ Label the words you add" }));
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing for labels without a setter", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /Label the words/ })).toBeNull();
+  });
+});

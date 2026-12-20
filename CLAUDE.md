@@ -43,6 +43,7 @@ app/
 │   ├── useSession.js           # Per-scan translation session, in per-account localStorage
 │   ├── useWords.js             # DB word list: fetch, save, update, remove/restore
 │   ├── useReview.js            # Flashcard queue: grading, self-correction, reset
+│   ├── useActiveLabel.js       # The label words added while reading get, in per-account localStorage
 │   └── useImageProcessing.js  # File pick, crop UI, Tesseract OCR, AI rescan
 ├── components/
 │   ├── ScanStage.jsx           # Stage 0 — home: review entry points first, then a compact scan section; crop UI
@@ -51,7 +52,8 @@ app/
 │   ├── ReverseButton.jsx       # Entry point for reverse practice: untagged when graded, "not graded" for practice
 │   ├── ExamplePicker.jsx       # Answer-side popup: request / accept / reject a new example
 │   ├── TranslationPopup.jsx    # Absolutely-positioned word popup (inside ReadStage)
-│   ├── WordList.jsx            # Full word-list overlay (all stages)
+│   ├── WordList.jsx            # Full word-list overlay (all stages): label chips, filter, rename / remove a label
+│   ├── LabelInput.jsx          # One-line label field with suggestions; Escape cancels it alone
 │   ├── ApiKeyScreen.jsx        # API key entry screen
 │   ├── TelegramConnect.jsx     # Telegram link/unlink overlay
 │   ├── McpConnect.jsx          # MCP token mint/revoke overlay
@@ -136,6 +138,7 @@ All domain state lives in custom hooks:
 | `useWords` | `dbWords`, `loadingWords`, `loadError`, word CRUD |
 | `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse` / `reverse-practice`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
 | `useImageProcessing` | `busy`, `step`, `err`, `preview`, `ocrProgress`, `ocrSource`, all crop state |
+| `useActiveLabel` | `activeLabel`, under `luku_active_label:<userId>`, written from state in an effect |
 
 Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`, `handleStartReview`, `handleScanAnother`, `onWord`) are composed in `page.jsx`.
 
@@ -232,6 +235,22 @@ every word and filters there, so no label needs to be a row of its own.
 - **POST names the column only when a save carries labels.** A database that
   has not had the migration still takes ordinary saves, rather than failing
   every insert while `SELECT *` keeps the list loading.
+- **Tagging happens in two places.** While reading, an *active label*
+  (`useActiveLabel`, set from the bar on the read stage) goes with every word
+  Add saves, and a word already on the list gets "+ Label X" in its popup;
+  its failure goes to `Notice`, since the popup can be closed before it lands.
+  In `WordList`, each row has chips and "+ label", and the filter row narrows
+  the list to one label and offers rename and remove. A label write there
+  holds every other label control until it answers, is told in the list's own
+  alert, and is handed to `onLost` (then `Notice`) if the list was closed
+  first.
+- **Escape in a field inside a dialog.** `useDialog` handles Escape on
+  `document` in the capture phase, before any field sees it, so `LabelInput`
+  carries `data-own-escape` and `useDialog` leaves such keys alone. Without
+  it, Escape in "+ label" closed the whole word list.
+- A label typed in another case is saved under the spelling already in use
+  (`LabelInput` maps it), so the UI does not create near-duplicates; the
+  server would merge them on one word but not across words.
 - No index: nothing filters by label on the server yet. Not on the bot or
   MCP yet.
 

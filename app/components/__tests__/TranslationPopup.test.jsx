@@ -287,3 +287,44 @@ describe("TranslationPopup – alternative base", () => {
     expect(screen.getByText(/Couldn't switch to kirjoittaa \(offline\)/)).toBeTruthy();
   });
 });
+
+describe("TranslationPopup – label offer", () => {
+  const popup = { word: "koira", k: "koira", x: 100, y: 80, base: "koira", translations: ["dog"] };
+  const entry = { koira: { base: "koira", translations: ["dog"], added: false } };
+  const render2 = (labelOffer, session = entry) => render(
+    <TranslationPopup popup={popup} containerRef={{ current: { offsetWidth: 400 } }} session={session} onAddWord={vi.fn()} onAddApiKey={vi.fn()} labelOffer={labelOffer} />
+  );
+
+  it("says Add will label a word not yet saved", () => {
+    render2({ label: "Chapter 3", saved: false, has: false });
+    expect(screen.getByRole("button", { name: /Add to review list/ }).textContent).toContain("labelled Chapter 3");
+    expect(screen.queryByRole("button", { name: /\+ Label/ })).toBeNull();
+  });
+
+  it("offers the label for a saved word without it", () => {
+    const onAdd = vi.fn();
+    render2({ label: "Chapter 3", saved: true, has: false, onAdd }, {});
+    fireEvent.click(screen.getByRole("button", { name: "+ Label Chapter 3" }));
+    expect(onAdd).toHaveBeenCalled();
+  });
+
+  it("does not offer it twice while it is being added", () => {
+    const onAdd = vi.fn();
+    render2({ label: "Chapter 3", saved: true, has: false, pending: true, onAdd }, {});
+    const button = screen.getByRole("button", { name: "Labelling Chapter 3…" });
+    fireEvent.click(button);
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("says so when the saved word already has it", () => {
+    render2({ label: "Chapter 3", saved: true, has: true }, {});
+    expect(screen.getByText("✓ labelled Chapter 3")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Label Chapter 3/ })).toBeNull();
+  });
+
+  it("shows nothing about labels without an active label", () => {
+    render2(null);
+    expect(screen.queryByText(/labelled/)).toBeNull();
+  });
+});

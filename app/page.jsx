@@ -25,6 +25,8 @@ import { useSession } from "./hooks/useSession.js";
 import { useWords } from "./hooks/useWords.js";
 import { useReview } from "./hooks/useReview.js";
 import { useImageProcessing } from "./hooks/useImageProcessing.js";
+import { useActiveLabel } from "./hooks/useActiveLabel.js";
+import { allLabels, hasLabel, sameLabel } from "../lib/shared/labels.js";
 
 const D = "#0f1117";
 
@@ -104,6 +106,11 @@ function LukuApp({ user }) {
   const reversePracticeSeenRef = useRef(new Set());
 
   const words = useWords(user.id);
+  // The label every word added while reading is tagged with, if any.
+  const { activeLabel, setActiveLabel } = useActiveLabel(user.id);
+  // Words whose "+ Label" from the popup is out, so their popup can say so.
+  // A set: the reader can tap on to the next word before one lands.
+  const [taggingIds, setTaggingIds] = useState(() => new Set());
 
   const handleTextReady = useCallback((rawText, { resetSession = false } = {}) => {
     setText(rawText);
@@ -159,6 +166,20 @@ function LukuApp({ user }) {
   // out of the regular due queue until the user is done triaging them.
   const dueWords = allDueWords.filter((w) => !newWordIds.has(w.id));
   const savedBases = new Set(words.dbWords.map((w) => w.base));
+  // The saved word the popup shows, if it is on the list, and whether it
+  // carries the active label: the popup offers to add it, or says it has it.
+  const popupWord = popup && !popup.loading && (popup.base || popup.word)
+    ? findExistingWord(words.dbWords, { form: popup.word, base: popup.base })
+    : null;
+  const labelOffer = activeLabel
+    ? {
+        label: activeLabel,
+        saved: !!popupWord,
+        has: !!popupWord && hasLabel(popupWord, activeLabel),
+        pending: popupWord != null && taggingIds.has(popupWord.id),
+        onAdd: popupWord ? () => handleTagWord(popupWord) : undefined,
+      }
+    : null;
   const repeatWords = allDueWords.length === 0
     ? [...words.dbWords].sort((a, b) => (a.interval_days ?? 0) - (b.interval_days ?? 0)).slice(0, 5)
     : [];
@@ -420,7 +441,8 @@ function LukuApp({ user }) {
     setPopup((p) => ({ ...p, added: true }));
     setNotice(null);
     try {
-      const saved = await words.saveWord(entry);
+      // The label as it was when Add was pressed, not when the save lands.
+      const saved = await words.saveWord(activeLabel ? { ...entry, labels: [activeLabel] } : entry);
       if (scanIdRef.current !== scanId) return;
       if (saved?.id != null) {
         setNewWordIds((prev) => {
@@ -458,6 +480,43 @@ function LukuApp({ user }) {
           : "Couldn't confirm that word was saved. Adding it again is safe.",
       });
     }
+  };
+
+  // Label writes resolve false when they did not land, and the caller says so
+  // where the reader is: the word list in its own panel, the popup through
+  // Notice. The cause goes to Sentry here.
+  const labelWrite = (what, write) => async (...args) => {
+    try { await write(...args); return true; }
+    catch (e) { reportClientError(what, e); return false; }
+  };
+  const handleSetLabels = labelWrite("set labels", words.setLabels);
+  // The active label follows a rename and goes with a removal: left behind,
+  // the next word added while reading would bring the old name back.
+  const handleRenameLabel = labelWrite("rename label", async (from, to) => {
+    await words.renameLabel(from, to);
+    setActiveLabel((current) => current && sameLabel(current, from) ? to : current);
+  });
+  const handleDeleteLabel = labelWrite("delete label", async (name) => {
+    await words.deleteLabel(name);
+    setActiveLabel((current) => current && sameLabel(current, name) ? null : current);
+  });
+
+  /**
+   * Tags a word already on the list with the active label, from the popup.
+   * Told through Notice, since the reader may close the popup before it lands.
+   */
+  const handleTagWord = async (word) => {
+    const label = activeLabel;
+    if (!label || taggingIds.has(word.id)) return;
+    setTaggingIds((prev) => new Set(prev).add(word.id));
+    setNotice(null);
+    const ok = await handleSetLabels(word.id, { add: [label] });
+    setTaggingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(word.id);
+      return next;
+    });
+    if (!ok) setNotice({ stage: 1, message: `Couldn't confirm “${label}” was added to ${word.base}.` });
   };
 
   /** Resolves false only when the delete was refused; the caller reports it. */
@@ -588,6 +647,10 @@ function LukuApp({ user }) {
           onStartReview={handleStartReview}
           onStartNewReview={handleStartNewReview}
           onAddApiKey={() => setChangingKey(true)}
+          activeLabel={activeLabel}
+          labelNames={allLabels(words.dbWords).map((l) => l.name)}
+          onSetActiveLabel={setActiveLabel}
+          labelOffer={labelOffer}
         />
       )}
       {stage === 2 && (
@@ -625,7 +688,17 @@ function LukuApp({ user }) {
       )}
 
       {showWordList && (
-        <WordList words={words.dbWords} onClose={() => setShowWordList(false)} onDelete={handleDeleteWord} />
+        <WordList
+          words={words.dbWords}
+          onClose={() => setShowWordList(false)}
+          onDelete={handleDeleteWord}
+          onSetLabels={handleSetLabels}
+          onRenameLabel={handleRenameLabel}
+          onDeleteLabel={handleDeleteLabel}
+          // A label write that failed after the list was closed. Not tied to
+          // a stage: the list opens from the header, which is on every stage.
+          onLost={(message) => setNotice({ stage: null, message })}
+        />
       )}
 
       {showTelegram && <TelegramConnect onClose={() => setShowTelegram(false)} />}
