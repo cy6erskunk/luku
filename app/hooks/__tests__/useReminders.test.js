@@ -54,13 +54,16 @@ describe("useReminders on opening the app", () => {
     expect(api.of("POST /api/push")[0].body).toMatchObject({ reminderHour: 21, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   });
 
-  it("does nothing for another account's reminders", async () => {
-    fakePush({ subscribedWith: PUBLIC_KEY });
+  it("stops reminders left here by a reader whose session ended without a sign-out", async () => {
+    const env = fakePush({ subscribedWith: PUBLIC_KEY });
     remember(21, "someone-else");
-    const { calls } = mockApi();
-    renderHook(() => useReminders("u1"));
-    await act(async () => {});
-    expect(calls).toHaveLength(0);
+    const api = mockApi();
+    const { result } = renderHook(() => useReminders("u1"));
+    await waitFor(() => expect(env.unsubscribed).toHaveLength(1));
+    expect(api.of("POST /api/push")).toHaveLength(0);
+    expect(result.current.status).toBe("idle");
+    // Theirs again when they are back.
+    expect(localStorage.getItem(remindersStorageKey("someone-else"))).not.toBeNull();
   });
 });
 

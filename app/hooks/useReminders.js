@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reportClientError } from "../lib/report.js";
 import {
-  currentSubscription, ensureSubscription, loadPushConfig, pushSupport,
-  removeSubscription, sendTestPush, storeSubscription,
+  clearBadge, ensureSubscription, loadPushConfig, pushSupport,
+  releaseDevice, sendTestPush, stopDevice, storeSubscription,
 } from "../lib/push.js";
 
 export const DEFAULT_REMINDER_HOUR = 9;
-
-/** How long signing out waits for this device's reminders to be stopped. */
-export const RELEASE_TIMEOUT_MS = 3000;
 
 export const remindersStorageKey = (userId) => `luku_reminders:${userId}`;
 export const reminderNudgeStorageKey = (userId) => `luku_reminders_nudge:${userId}`;
@@ -25,8 +22,8 @@ function writePref(userId, pref) {
     const key = remindersStorageKey(userId);
     if (pref) localStorage.setItem(key, JSON.stringify(pref)); else localStorage.removeItem(key);
   } catch {
-    // Storage refused. Reminders work regardless; the panel will offer to
-    // turn them on again on the next visit, and doing so is harmless.
+    // Storage refused. Reminders work until the next visit, which finds no
+    // sign that they were wanted and stops them; the panel then says off.
   }
 }
 
@@ -96,9 +93,17 @@ export function useReminders(userId) {
     }
   }), [enqueue, getConfig, userId]);
 
-  // Only for a reader who has them on. Anyone else costs no request until
-  // something on screen asks.
-  useEffect(() => { if (readPref(userId)) check(); }, [check, userId]);
+  // A reader who has them on is checked. For anyone else a subscription still
+  // here is not theirs: the reader before them lost their session rather than
+  // signing out. It is stopped, or its count would go on arriving with no
+  // way to turn it off. With none here, which is the usual case, this costs
+  // no request.
+  useEffect(() => {
+    if (readPref(userId)) check();
+    else enqueue(async () => {
+      try { if (!readPref(userId)) await stopDevice(); } catch (e) { reportClientError("stop stray reminders", e); }
+    });
+  }, [check, enqueue, userId]);
 
   /**
    * Asks for permission and turns reminders on. Call it straight from the tap:
@@ -136,24 +141,6 @@ export function useReminders(userId) {
     });
   };
 
-  /**
-   * Stops this device's reminders. Either half is enough on its own: with no
-   * subscription nothing can be delivered, and with no row nothing is sent.
-   * So it fails only when both did.
-   */
-  const stopDevice = async () => {
-    const subscription = await currentSubscription();
-    if (!subscription) return;
-    const [local, remote] = await Promise.allSettled([subscription.unsubscribe(), removeSubscription(subscription.endpoint)]);
-    if (remote.status === "rejected") reportClientError("remove push subscription", remote.reason);
-    if (remote.status === "rejected" && local.value !== true) throw remote.reason;
-  };
-
-  const clearBadge = () => {
-    // Nobody needs to hear: a number left on the icon goes with the next one.
-    navigator.clearAppBadge?.().catch(() => {});
-  };
-
   const dismissNudge = () => {
     setNudgeDismissed(true);
     try { localStorage.setItem(reminderNudgeStorageKey(userId), "1"); } catch {
@@ -172,18 +159,6 @@ export function useReminders(userId) {
   });
 
   /**
-   * For signing out: this device must not go on showing one reader's count to
-   * whoever has it next. The preference is kept, so signing back in brings
-   * the reminders back. Never holds up or fails the sign-out.
-   */
-  const release = async () => {
-    if (!readPref(userId)) return;
-    const stopped = enqueue(async () => { await stopDevice(); clearBadge(); })
-      .catch((e) => reportClientError("release reminders", e));
-    await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, RELEASE_TIMEOUT_MS))]);
-  };
-
-  /**
    * Sends a test notification. A device the push service has forgotten is
    * subscribed again and tried once more, which is the repair a reader
    * pressing this because nothing arrives is after.
@@ -200,6 +175,9 @@ export function useReminders(userId) {
       await sendTestPush(renewed.endpoint);
     }
   });
+
+  /** The preference is kept, so signing back in brings the reminders back. */
+  const release = () => releaseDevice(() => enqueue(stopDevice));
 
   return { status, hour, check, turnOn, turnOff, changeHour, sendTest, release, nudgeDismissed, dismissNudge };
 }

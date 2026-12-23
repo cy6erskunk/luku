@@ -26,6 +26,9 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body,
       tag,
+      // Without this a reminder replacing yesterday's, still in the tray,
+      // would arrive with no sound and no banner.
+      renotify: true,
       lang: "en",
       icon: "/icon-192.png",
       badge: "/badge-96.png",

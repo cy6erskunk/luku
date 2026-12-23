@@ -8,8 +8,10 @@ import BellIcon from "./BellIcon.jsx";
  * where it is most use — after a review, and on the home screen of the
  * installed app — and always last on the screen, because it appears only once
  * the check has answered and must not move anything when it does.
+ *
+ * `onDismiss` is for putting focus elsewhere: the button that had it is gone.
  */
-export default function ReminderNudge({ reminders, onOpen }) {
+export default function ReminderNudge({ reminders, onOpen, onDismiss }) {
   const { status, check, nudgeDismissed, dismissNudge } = reminders;
 
   useEffect(() => { if (!nudgeDismissed && status === "idle") check(); }, [nudgeDismissed, status, check]);
@@ -31,7 +33,7 @@ export default function ReminderNudge({ reminders, onOpen }) {
       </p>
       <div style={{ display: "flex", gap: 8 }}>
         <button onClick={(e) => { e.stopPropagation(); onOpen(); }} style={{ ...Bg, flex: 1, padding: "9px 14px", fontSize: 13, borderColor: "rgba(74,124,158,0.4)", color: "#7ab4d4" }}>Set up</button>
-        <button onClick={dismissNudge} style={{ ...Bg, flex: 1, padding: "9px 14px", fontSize: 13, color: "#9a9288" }}>Not now</button>
+        <button onClick={() => { onDismiss?.(); dismissNudge(); }} style={{ ...Bg, flex: 1, padding: "9px 14px", fontSize: 13, color: "#9a9288" }}>Not now</button>
       </div>
     </section>
   );
