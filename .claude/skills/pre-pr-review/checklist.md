@@ -99,6 +99,9 @@ request*, answered here explicitly:
       value, not just what renders (F1).
 - [ ] New state lives in `LukuApp` (keyed on `user.id`), not `Luku`.
 - [ ] Per-account localStorage keys carry the user id.
+- [ ] Anything left in the browser that is not keyed by account (a push
+      subscription, a cache) is cleared on every way a session ends: each
+      sign-out button, and expiry (F53).
 - [ ] `page.jsx` gained composition only; feature logic went to a hook (§3).
 
 ## Accessibility — `app/components/**`
@@ -106,7 +109,7 @@ request*, answered here explicitly:
 - [ ] Every declared ARIA role has the keyboard behaviour it promises (§11).
 - [ ] Dialogs use `useDialog`; focus never falls to `<body>` on close, nor
       when the element it returns to is gone after a write (filtered away,
-      deleted). (F50 — open)
+      deleted, an offer that has been taken up). (F50)
 - [ ] Controls have accessible names, and tests query by them.
 
 ## API routes — `app/api/**`
@@ -121,6 +124,9 @@ request*, answered here explicitly:
       query — sits inside the path that returns the route's error shape and
       reports it. Ask: what does this route return on a database that never
       ran this PR's migration? (F11)
+- [ ] A new credential in an outbound request is redacted in every form the
+      Sentry SDK records it (`url.full`, but also host, path and query apart),
+      and a test feeds `redactDeep` those attributes (F52).
 - [ ] Protocol error codes and statuses are the ones the spec assigns (F15 —
       open).
 
