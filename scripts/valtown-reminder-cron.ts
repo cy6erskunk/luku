@@ -1,5 +1,6 @@
 /**
- * Val Town scheduled val: hourly trigger for the reminder endpoint.
+ * Val Town scheduled val: hourly trigger for the reminder endpoint, which
+ * sends both the Telegram and the push reminders.
  *
  * TypeScript, unlike the rest of the repo: this file is never built, linted or
  * imported here — it is pasted into Val Town, whose runtime is Deno and whose
@@ -21,9 +22,10 @@
  * non-2xx path below throws rather than logging: a swallowed 401 from a rotated
  * secret looks exactly like an hour with nobody due.
  *
- * The endpoint is idempotent per user per local day (`last_reminded_on`), so a
- * second trigger can be added alongside this one without double-messaging
- * anyone if one scheduler ever proves not to be enough.
+ * The endpoint is idempotent per chat and per device, per local day
+ * (`last_reminded_on`), so a second trigger can be added alongside this one
+ * without double-messaging anyone if one scheduler ever proves not to be
+ * enough.
  */
 
 /** Retries transport failures only. An HTTP error is a real answer — surface it. */

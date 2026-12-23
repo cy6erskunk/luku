@@ -13,6 +13,7 @@
 - **Database**: Neon Postgres over HTTP (`@neondatabase/serverless`). No ORM, no migration tool — `db/schema.sql` is run by hand and migrations are appended to it as idempotent `ALTER TABLE ... IF NOT EXISTS` statements. **The HTTP driver has no transactions**: each tagged template is its own request, so multi-step writes must be safe half-completed.
 - **Auth**: Neon Auth (`@neondatabase/auth`). Every protected route starts with the same three lines — `getAuth().getSession()`, then 401 if there's no user, then scope every query by `user.id`.
 - **Bot**: optional Telegram bot for reviews and reminders (`lib/telegram/`)
+- **Push**: optional daily reminders as native notifications (`lib/push/`, `public/sw.js`); on iOS only for the Home Screen app
 
 ## Quick Start
 
@@ -38,12 +39,15 @@ npm test       # Run test suite (Vitest)
 app/
 ├── page.jsx                    # Root orchestrator — composes hooks and stage components
 ├── layout.jsx                  # Root layout (metadata, lang="fi", Vercel Web Analytics)
+├── manifest.js                 # Web app manifest: what makes Luku installable, and iOS push possible
 ├── hooks/
 │   ├── useApiKey.js            # Saved API key, in per-account localStorage
 │   ├── useSession.js           # Per-scan translation session, in per-account localStorage
 │   ├── useWords.js             # DB word list: fetch, save, update, remove/restore
 │   ├── useReview.js            # Flashcard queue: grading, self-correction, reset
 │   ├── useActiveLabel.js       # The label words added while reading get, in per-account localStorage
+│   ├── useReminders.js         # Push reminders on this device: state, on / off / hour / test, app-icon badge
+│   ├── useReviewRequest.js     # Starts the due review when a reminder is tapped
 │   └── useImageProcessing.js  # File pick, crop UI, Tesseract OCR, AI rescan
 ├── components/
 │   ├── ScanStage.jsx           # Stage 0 — home: review entry points first, then a compact scan section; crop UI
@@ -57,7 +61,10 @@ app/
 │   ├── ApiKeyScreen.jsx        # API key entry screen
 │   ├── TelegramConnect.jsx     # Telegram link/unlink overlay
 │   ├── McpConnect.jsx          # MCP token mint/revoke overlay
-│   ├── HeaderMenu.jsx          # Header overflow menu (Telegram / MCP / key / sign out)
+│   ├── RemindersPanel.jsx      # Push reminder overlay: install steps on iOS, hour, test, how to unblock
+│   ├── ReminderNudge.jsx       # One-time offer of reminders: after a review, and on home in the installed app
+│   ├── BellIcon.jsx            # The bell both of those and the menu use
+│   ├── HeaderMenu.jsx          # Header overflow menu (Reminders / Telegram / MCP / key / sign out)
 │   ├── Notice.jsx              # One-line banner for a write that did not land
 │   ├── SignIn.jsx              # Auth screen
 │   ├── WebAnalytics.jsx        # Vercel Web Analytics, with query strings stripped (the OAuth request rides in one)
@@ -72,11 +79,15 @@ app/
     ├── mcp/route.js            # MCP server (bearer-token authenticated, NOT a session)
     ├── mcp/metadata/route.js   # RFC 9728 metadata, served at /.well-known/oauth-protected-resource by a rewrite
     ├── mcp/tokens/route.js     # Mint / list / revoke MCP tokens (session authenticated)
+    ├── push/route.js           # Push key / turn a device on / off (session authenticated)
+    ├── push/test/route.js      # Test notification to one of the reader's own devices
     ├── auth/[...path]/route.js # Neon Auth catch-all
     └── telegram/
         ├── webhook/route.js    # Telegram updates (secret-token authenticated)
         ├── link/route.js       # Mint link code / status / unlink (session authenticated)
-        └── cron/route.js       # Hourly reminder pass (bearer authenticated)
+        └── cron/route.js       # Hourly reminder pass, Telegram and push (bearer authenticated)
+
+public/sw.js                    # Service worker: shows a push, opens the app on tap. No cache, no fetch handler
 
 skills/                         # Agent Skills served by /api/mcp, one folder per skill (SKILL.md + files)
 
@@ -103,6 +114,10 @@ lib/                            # Server-only (except shared/); app/lib/ is the 
 │   ├── authenticate.js         # The route's one auth step: header -> user_id, for either credential
 │   ├── oauth.js                # Neon Auth access tokens: verifier, challenge (off unless MCP_OAUTH_RESOURCE)
 │   └── tokens.js               # Bearer tokens: mint, resolve, revoke (hashed)
+├── push/
+│   ├── webpush.js              # VAPID header, payload encryption, the POST (hand-rolled on node:crypto)
+│   ├── subscriptions.js        # One row per device; endpoint allowlist
+│   └── reminders.js            # Daily push selection and delivery, and what a notification says
 └── telegram/
     ├── api.js                  # tgCall() and message helpers
     ├── handlers.js             # Update routing: commands and callbacks
@@ -138,6 +153,7 @@ All domain state lives in custom hooks:
 | `useWords` | `dbWords`, `loadingWords`, `loadError`, word CRUD |
 | `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse` / `reverse-practice`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
 | `useImageProcessing` | `busy`, `step`, `err`, `preview`, `ocrProgress`, `ocrSource`, all crop state |
+| `useReminders` | This device's push reminders: `status`, `hour`, on / off / test. On is remembered under `luku_reminders:<userId>`, a dismissed offer under `luku_reminders_nudge:<userId>` |
 | `useActiveLabel` | `activeLabel`, under `luku_active_label:<userId>`, written from state in an effect |
 
 Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`, `handleStartReview`, `handleScanAnother`, `onWord`) are composed in `page.jsx`.
@@ -288,6 +304,42 @@ changing it:
   which needs no stored state because a graded card leaves the due set; cards
   failed within `SITTING_MINUTES` are held back to the end, as oldest-first
   used to do. The web due pass shuffles its queue in `handleStartReview`.
+
+### Push reminders
+
+Optional: on when `VAPID_PRIVATE_KEY` and an https `APP_URL` are set. Setup is
+in the README. What matters when changing it:
+
+- **iOS allows push only in the Home Screen app**, and only asks for permission
+  from a tap. `pushSupport()` (`app/lib/push.js`) tells that apart from no
+  support at all, and the panel shows the install steps instead of a button
+  that cannot work. Never ask on load: a refusal is permanent until the reader
+  digs through Settings.
+- **One row per device, not per user.** Each carries its own hour, timezone and
+  `last_reminded_on`. `localStorage` holds whether *this* device wants
+  reminders, and every open makes the subscription and the row follow it, which
+  is what repairs a changed key, a new timezone or a subscription iOS dropped.
+- **The server POSTs to a URL the browser supplied**, so `isPushEndpoint` allows
+  only the known push services' hosts and `sendPush` refuses redirects. Without
+  both, the route is a way to make the server call anything. Adding a browser
+  means adding its host there.
+- **The endpoint is a credential.** It goes in request bodies, never a query
+  string, and `lib/redact.js` strips it from Sentry events.
+- **Every push must show something.** Safari withdraws permission from a site
+  whose push shows nothing, so `public/sw.js` has a fallback for a message it
+  cannot read. The text carries no words from the list; it is on a lock screen.
+- **The worker has no cache and no fetch handler**, so it can never serve a
+  stale app. Keep it so. It is served as is: no imports, no bundling.
+- **A tap never reloads a running app.** The worker messages it, and
+  `useReviewRequest` starts the review only from home or a finished pass, with
+  no dialog open. Loading `/?review=due` into it would discard a scanned page.
+  That is also why Declarative Web Push is not used: it can only navigate.
+- **Delivery follows the bot's rules**, in the same hourly run: claim before
+  sending, release only on a definite refusal, keep the claim when there was no
+  answer. A 404 or 410 deletes the row. The two channels do not know about each
+  other, so a reader with both gets both.
+- The first reminder is never on the spot: a device whose hour has already
+  begun is stamped as reminded today when it is turned on.
 
 ### MCP server
 
@@ -570,8 +622,9 @@ thread instead.
 | `TELEGRAM_BOT_TOKEN` | No | Telegram bot only. The most sensitive secret here — it grants full control of the bot |
 | `TELEGRAM_BOT_USERNAME` | No | Telegram bot only; used to build the `t.me` deep link |
 | `TELEGRAM_WEBHOOK_SECRET` | No | Telegram bot only; also derives the callback signing key |
-| `TELEGRAM_CRON_SECRET` | No | Telegram bot only; bearer token for `/api/telegram/cron` |
-| `APP_URL` | No | Public base URL, used in bot messages |
+| `TELEGRAM_CRON_SECRET` | No | Bearer token for `/api/telegram/cron`, which sends both the Telegram and the push reminders |
+| `VAPID_PRIVATE_KEY` | No | Turns on push reminders. 32 random bytes in base64 (`openssl rand -base64 32`); the public key is derived from it. Changing it silences each device until Luku is next opened there |
+| `APP_URL` | No | Public base URL, used in bot messages. Push reminders need it to be https (`VERCEL_PROJECT_PRODUCTION_URL` stands in) |
 | `SENTRY_TRACES_SAMPLE_RATE` | No | Server/edge trace sampling, 0–1. Defaults to 1 outside production, 0.1 in it |
 | `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` | No | The browser's copy of the same, inlined at build time |
 

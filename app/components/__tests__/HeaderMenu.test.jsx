@@ -6,7 +6,7 @@ import HeaderMenu from "../HeaderMenu.jsx";
 afterEach(cleanup);
 
 const setup = (props = {}) => {
-  const handlers = { onTelegram: vi.fn(), onMcp: vi.fn(), onChangeKey: vi.fn(), onSignOut: vi.fn(), ...props };
+  const handlers = { onReminders: vi.fn(), onTelegram: vi.fn(), onMcp: vi.fn(), onChangeKey: vi.fn(), onSignOut: vi.fn(), ...props };
   render(<HeaderMenu {...handlers} />);
   return handlers;
 };
@@ -23,12 +23,13 @@ describe("HeaderMenu", () => {
 
     expect(screen.getByRole("menu")).toBeTruthy();
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    for (const name of ["Telegram", "Refine with Claude", "API key", "Sign out"]) {
+    for (const name of ["Reminders", "Telegram", "Refine with Claude", "API key", "Sign out"]) {
       expect(screen.getByRole("menuitem", { name })).toBeTruthy();
     }
   });
 
   it.each([
+    ["Reminders", "onReminders"],
     ["Telegram", "onTelegram"],
     ["Refine with Claude", "onMcp"],
     ["API key", "onChangeKey"],
@@ -68,7 +69,7 @@ describe("HeaderMenu", () => {
     it("takes focus back when the press drops it on <body>", () => {
       setup();
       fireEvent.click(toggle());
-      expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Telegram" }));
+      expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Reminders" }));
 
       fireEvent.mouseDown(document.body);
       settle();
@@ -119,16 +120,16 @@ describe("HeaderMenu", () => {
     setup();
     fireEvent.click(toggle());
 
-    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Telegram" }));
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Reminders" }));
     // One tab stop: only the focused item is reachable with Tab.
     const tabbable = screen
       .getAllByRole("menuitem")
       .filter((el) => el.getAttribute("tabindex") === "0");
-    expect(tabbable).toEqual([screen.getByRole("menuitem", { name: "Telegram" })]);
+    expect(tabbable).toEqual([screen.getByRole("menuitem", { name: "Reminders" })]);
   });
 
   it.each([
-    ["ArrowDown", "Telegram"],
+    ["ArrowDown", "Reminders"],
     ["ArrowUp", "Sign out"],
   ])("opens on %s from the toggle and focuses %s", (key, name) => {
     setup();
@@ -147,13 +148,15 @@ describe("HeaderMenu", () => {
     const at = (name) => document.activeElement === screen.getByRole("menuitem", { name });
 
     fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(at("Telegram")).toBe(true);
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(at("Refine with Claude")).toBe(true);
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(at("API key")).toBe(true);
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(at("Sign out")).toBe(true);
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(at("Telegram")).toBe(true);
+    expect(at("Reminders")).toBe(true);
     fireEvent.keyDown(menu, { key: "ArrowUp" });
     expect(at("Sign out")).toBe(true);
   });
@@ -167,7 +170,7 @@ describe("HeaderMenu", () => {
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Sign out" }));
 
     fireEvent.keyDown(menu, { key: "Home" });
-    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Telegram" }));
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Reminders" }));
   });
 
   it("closes on Tab and hands focus back so the tab sequence continues", () => {

@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useState, useRef, useEffect, useId } from "react";
+import BellIcon from "./BellIcon.jsx";
 
 const ITEM = {
   display: "flex", alignItems: "center", gap: 10, width: "100%",
@@ -18,7 +19,7 @@ const ITEM = {
  * it. Opening moves focus into the menu, so the items carry `tabIndex={-1}`
  * and focus is placed by hand instead of by the browser's tab order.
  */
-export default function HeaderMenu({ onTelegram, onMcp, onChangeKey, onSignOut }) {
+export default function HeaderMenu({ onReminders, onTelegram, onMcp, onChangeKey, onSignOut }) {
   const [open, setOpen] = useState(false);
   // Which item focus sits on. Also the item that opening the menu lands on:
   // the toggle sets it before the menu renders (0 for a click or ArrowDown,
@@ -32,6 +33,7 @@ export default function HeaderMenu({ onTelegram, onMcp, onChangeKey, onSignOut }
   const btnId = useId();
 
   const items = [
+    { label: "Reminders", icon: <BellIcon />, iconColor: "#7ab4d4", fn: onReminders },
     { label: "Telegram", icon: "✈", iconColor: "#6a9ebe", fn: onTelegram },
     { label: "Refine with Claude", icon: "✦", iconColor: "#8a7ab0", fn: onMcp },
     { label: "API key", fn: onChangeKey },
@@ -82,7 +84,7 @@ export default function HeaderMenu({ onTelegram, onMcp, onChangeKey, onSignOut }
 
   // Focus goes back to the toggle before the action runs: the item that was
   // clicked is about to unmount, and a keyboard user should not be dropped
-  // onto <body>. Telegram and API key open something else from here, so the
+  // onto <body>. Most items open something else from here, so the
   // toggle is the sensible place to land.
   const run = (fn) => (e) => {
     e.stopPropagation();

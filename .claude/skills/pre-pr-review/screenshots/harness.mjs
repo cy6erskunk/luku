@@ -52,6 +52,9 @@ const json = (route, body, status = 200) =>
  *   popup's lookup; anything else gets a placeholder.
  * - storage: extra localStorage entries, e.g. { "luku_active_label:u1": "Ch 1" }.
  *   The API key entry is set already, so the key screen is skipped.
+ * - push: what GET /api/push answers. Off by default, which also keeps the
+ *   reminder offer off every other screen; pass { configured: true, publicKey }
+ *   to see it.
  * - ocrText: what the stubbed Tesseract "reads" from any image.
  * - routes(context): add or override routes; registered last, so it wins.
  * - viewport: defaults to a phone, 390×844, at deviceScaleFactor 2 because a
@@ -64,6 +67,7 @@ export async function openApp({
   translations = {},
   storage = {},
   ocrText = "Koira juoksi metsään.",
+  push = { configured: false },
   routes,
   viewport = { width: 390, height: 844 },
   deviceScaleFactor = 2,
@@ -153,6 +157,7 @@ export async function openApp({
     const { wordId } = r.request().postDataJSON();
     return json(r, { id: wordId, next_review_at: day(3), interval_days: 3, review_count: 3, ease_factor: 2.5, lapses: 0 });
   });
+  await context.route("**/api/push**", (r) => json(r, r.request().method() === "GET" ? push : { ok: true }));
   if (routes) await routes(context);
 
   const page = await context.newPage();

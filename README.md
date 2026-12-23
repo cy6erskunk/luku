@@ -259,7 +259,7 @@ of per-user `reminder_hour` and timezone.
 
 ### 5. Connect an account
 
-Sign into Luku, tap **✈** in the header, and hit *Connect Telegram*. That opens
+Sign into Luku, tap **☰ → Telegram** in the header, and hit *Connect Telegram*. That opens
 the bot with a one-time code; tapping **START** binds the two accounts. The bot
 confirms with the email of the account it linked.
 
@@ -274,6 +274,76 @@ confirms with the email of the account it linked.
 | `/settime 21` | Reminder hour, in your local time |
 | `/settz Europe/Helsinki` | Set your timezone |
 | `/disconnect` | Unlink the chat; your words are untouched |
+
+## Push reminders (optional)
+
+One notification a day, at an hour the reader picks, when words are due — from
+the app itself, with no Telegram. On an iPhone or iPad this works only once
+Luku is on the Home Screen (iOS 16.4 or later); a Safari tab cannot do it at
+all. On Android and on computers a normal browser tab is enough.
+
+### Set it up on the deployment
+
+1. Re-run [`db/schema.sql`](db/schema.sql) in the Neon SQL editor. It adds the
+   `push_subscriptions` table and is safe to run again.
+2. Add two variables in Vercel:
+
+   ```
+   VAPID_PRIVATE_KEY=...                       # openssl rand -base64 32
+   APP_URL=https://your-deployment.vercel.app  # must be https; may be set already
+   ```
+
+3. Make sure the hourly trigger is running. It is the same one the Telegram bot
+   uses: `TELEGRAM_CRON_SECRET` on the deployment and the Val Town val from
+   [step 4 of the bot's setup](#4-schedule-the-reminders). If the bot's
+   reminders already arrive, there is nothing to do. Without the bot, set up
+   just that secret and that val.
+4. Redeploy, since a new variable reaches only new deployments.
+
+Until `VAPID_PRIVATE_KEY` is set, **☰ → Reminders** says that reminders are
+not set up here, and nothing else changes.
+
+Keep the key once it is in use. Each device subscribes with it, so after
+changing it no reminder arrives on a device until Luku has been opened there
+once more; opening it subscribes again by itself.
+
+### Turn it on, on an iPhone
+
+1. Open Luku in Safari and tap **Share**. If you don't see it, tap **•••** first.
+2. Choose **Add to Home Screen**. Leave **Open as Web App** on if it is there,
+   and tap **Add**.
+3. Open Luku from the Home Screen. It keeps its own storage, apart from
+   Safari's, so sign in and enter your API key again. Your words are there.
+4. Tap **☰ → Reminders**, pick an hour, tap **Turn on reminders** and allow
+   notifications. **Send a test** shows one straight away.
+
+The app gives the same steps under **☰ → Reminders** in Safari. If Luku was
+already on your Home Screen before this feature existed, remove that icon and
+add it again so that it picks up the new icon and app settings.
+
+### How it behaves
+
+- Reminders are per device: each has its own hour and follows the timezone it
+  was last opened in. Signing out stops them on that device.
+- The first one comes at the next occurrence of the hour. If nothing is due
+  then, it comes at the first later hour of that day when something is.
+- Tapping one opens the review. If Luku is already open with a page you
+  scanned, that page is left alone.
+- While reminders are on, the app's icon shows how many words are due.
+- The Telegram bot's reminders are separate. With both on, you get both; send
+  `/pause` to the bot to keep only these.
+
+### When none arrives
+
+| Check | If it fails |
+|---|---|
+| **Reminders** in the menu offers to turn them on | "Not set up": `VAPID_PRIVATE_KEY` or an https `APP_URL` is missing or malformed; the server log names which |
+| Turning them on succeeds | `db/schema.sql` has not been re-run; the cause is in Sentry |
+| **Send a test** arrives | A Focus, or iOS Settings → Notifications → Luku. A refusal by the push service goes to Sentry |
+| The val's last run logs `"push":{…}` | `"push":null` means the deployment has no usable key. No run at all means the trigger is not set up |
+
+In that log line, `considered` is the devices whose hour has passed and that
+have had none today, and `skipped` those with nothing due.
 
 ## Refining word cards with Claude (optional)
 

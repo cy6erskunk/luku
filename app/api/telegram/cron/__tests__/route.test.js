@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ result: null, throwWith: null, runs: 0 }));
+const mocks = vi.hoisted(() => ({ result: null, throwWith: null, runs: 0, push: null }));
 
 vi.mock("@/lib/db", () => ({ getDb: () => "sql" }));
 vi.mock("@/lib/telegram/reminders", () => ({
@@ -10,6 +10,7 @@ vi.mock("@/lib/telegram/reminders", () => ({
     return Promise.resolve(mocks.result);
   },
 }));
+vi.mock("@/lib/push/reminders", () => ({ sendPushReminders: (...args) => mocks.push(...args) }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
 const { POST } = await import("../route.js");
@@ -26,6 +27,7 @@ beforeEach(() => {
   mocks.result = { considered: 2, sent: 1, skipped: 1, blocked: 0, failed: 0 };
   mocks.throwWith = null;
   mocks.runs = 0;
+  mocks.push = vi.fn().mockResolvedValue({ considered: 1, sent: 1 });
 });
 
 afterEach(() => {
@@ -62,7 +64,7 @@ describe("POST /api/telegram/cron", () => {
     const res = await POST(makeRequest(`Bearer ${SECRET}`));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ considered: 2, sent: 1, skipped: 1, blocked: 0, failed: 0 });
+    expect(await res.json()).toEqual({ considered: 2, sent: 1, skipped: 1, blocked: 0, failed: 0, push: { considered: 1, sent: 1 } });
     expect(mocks.runs).toBe(1);
   });
 
@@ -73,5 +75,26 @@ describe("POST /api/telegram/cron", () => {
 
     expect(res.status).toBe(500);
     expect(Sentry.captureException).toHaveBeenCalledWith(mocks.throwWith);
+  });
+
+  it("sends push reminders even when the Telegram pass fails, and still answers 500", async () => {
+    mocks.throwWith = new Error("telegram pass broke");
+    expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(500);
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 500 when only the push pass fails, with Telegram's sent", async () => {
+    const error = new Error('relation "push_subscriptions" does not exist');
+    mocks.push = vi.fn().mockRejectedValue(error);
+    expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(500);
+    expect(mocks.runs).toBe(1);
+    expect(Sentry.captureException).toHaveBeenCalledWith(error);
+  });
+
+  it("reports a refused push without failing the run", async () => {
+    const refusal = new Error("Push refused");
+    mocks.push = vi.fn(async (_sql, { onFailure }) => { onFailure(refusal); return { failed: 1 }; });
+    expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(200);
+    expect(Sentry.captureException).toHaveBeenCalledWith(refusal);
   });
 });
