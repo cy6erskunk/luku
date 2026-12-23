@@ -319,12 +319,18 @@ in the README. What matters when changing it:
   `last_reminded_on`. `localStorage` holds whether *this* device wants
   reminders, and every open makes the subscription and the row follow it, which
   is what repairs a changed key, a new timezone or a subscription iOS dropped.
+- **A subscription belongs to the browser, not the account.** Signing out has to
+  stop it (`releaseDevice()`, on every screen that signs out), and a visit by an
+  account that has no reminders on here stops any it finds, for the reader whose
+  session simply expired. Otherwise one reader's count goes on arriving for
+  the next.
 - **The server POSTs to a URL the browser supplied**, so `isPushEndpoint` allows
   only the known push services' hosts and `sendPush` refuses redirects. Without
   both, the route is a way to make the server call anything. Adding a browser
   means adding its host there.
 - **The endpoint is a credential.** It goes in request bodies, never a query
-  string, and `lib/redact.js` strips it from Sentry events.
+  string, and `lib/redact.js` strips it from Sentry events, whole or in the
+  pieces (`server.address`, `url.path`, `url.query`) a span records.
 - **Every push must show something.** Safari withdraws permission from a site
   whose push shows nothing, so `public/sw.js` has a fallback for a message it
   cannot read. The text carries no words from the list; it is on a lock screen.
