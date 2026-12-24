@@ -286,12 +286,15 @@ all. On Android and on computers a normal browser tab is enough.
 
 1. Re-run [`db/schema.sql`](db/schema.sql) in the Neon SQL editor. It adds the
    `push_subscriptions` table and is safe to run again.
-2. Add two variables in Vercel:
+2. Run `openssl rand -base64 32` and keep the 44-character line it prints. In
+   Vercel, under Settings → Environment Variables, add for Production:
 
    ```
-   VAPID_PRIVATE_KEY=...                       # openssl rand -base64 32
+   VAPID_PRIVATE_KEY=...                       # that line, with the = at its end; mark it Sensitive
    APP_URL=https://your-deployment.vercel.app  # must be https; may be set already
    ```
+
+   [What the key is for](#what-vapid_private_key-is) is below.
 
 3. Make sure the hourly trigger is running. It is the same one the Telegram bot
    uses: `TELEGRAM_CRON_SECRET` on the deployment and the Val Town val from
@@ -303,9 +306,30 @@ all. On Android and on computers a normal browser tab is enough.
 Until `VAPID_PRIVATE_KEY` is set, **☰ → Reminders** says that reminders are
 not set up here, and nothing else changes.
 
-Keep the key once it is in use. Each device subscribes with it, so after
-changing it no reminder arrives on a device until Luku has been opened there
-once more; opening it subscribes again by itself.
+### What `VAPID_PRIVATE_KEY` is
+
+Luku cannot reach a phone directly. It hands each notification to the browser
+maker's push service (Apple's, Google's, Mozilla's or Microsoft's), which
+delivers it. VAPID ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)) is the
+web standard by which that service knows who is sending, and this key is
+Luku's identity in it. You make it yourself: there is nothing to register and
+no Apple developer account involved.
+
+- **When a reader turns reminders on**, the server derives the matching public
+  key and the browser subscribes with it. From then on the push service
+  accepts messages for that device only from the holder of the private key.
+- **When a reminder is sent**, the server signs a short-lived token with the
+  private key, and the push service checks it before delivering.
+- **It does not encrypt the message.** Keys each device makes for itself do
+  that, so the push service cannot read the text.
+
+Only the public key ever leaves the server. Keep the private one out of the
+repo, and replace it if it leaks: whoever holds it can sign as Luku, though
+reaching a device also takes that device's row in `push_subscriptions`.
+
+Otherwise leave it alone. Every subscription is tied to it, so after a change
+no reminder arrives on a device until Luku has been opened there once more;
+opening it subscribes again by itself.
 
 ### Turn it on, on an iPhone
 
