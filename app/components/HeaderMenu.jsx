@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useState, useRef, useEffect, useId } from "react";
+import BellIcon from "./BellIcon.jsx";
 
 const ITEM = {
   display: "flex", alignItems: "center", gap: 10, width: "100%",
@@ -18,20 +19,23 @@ const ITEM = {
  * it. Opening moves focus into the menu, so the items carry `tabIndex={-1}`
  * and focus is placed by hand instead of by the browser's tab order.
  */
-export default function HeaderMenu({ onTelegram, onMcp, onChangeKey, onSignOut }) {
+export default function HeaderMenu({ onReminders, onTelegram, onMcp, onChangeKey, onSignOut, buttonRef }) {
   const [open, setOpen] = useState(false);
   // Which item focus sits on. Also the item that opening the menu lands on:
   // the toggle sets it before the menu renders (0 for a click or ArrowDown,
   // the last item for ArrowUp, as the pattern expects).
   const [active, setActive] = useState(0);
   const wrapRef = useRef(null);
-  const btnRef = useRef(null);
+  // The page may hold the toggle too, as somewhere to put focus that is always there.
+  const ownBtnRef = useRef(null);
+  const btnRef = buttonRef ?? ownBtnRef;
   const itemsRef = useRef([]);
   const restoreRef = useRef(0);
   const menuId = useId();
   const btnId = useId();
 
   const items = [
+    { label: "Reminders", icon: <BellIcon />, iconColor: "#7ab4d4", fn: onReminders },
     { label: "Telegram", icon: "✈", iconColor: "#6a9ebe", fn: onTelegram },
     { label: "Refine with Claude", icon: "✦", iconColor: "#8a7ab0", fn: onMcp },
     { label: "API key", fn: onChangeKey },
@@ -67,7 +71,7 @@ export default function HeaderMenu({ onTelegram, onMcp, onChangeKey, onSignOut }
       document.removeEventListener("mousedown", onDocDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, btnRef]);
 
   // Closing is what schedules that check, so clearing it belongs to unmount
   // rather than to the effect above — whose cleanup runs on the very close
@@ -82,7 +86,7 @@ export default function HeaderMenu({ onTelegram, onMcp, onChangeKey, onSignOut }
 
   // Focus goes back to the toggle before the action runs: the item that was
   // clicked is about to unmount, and a keyboard user should not be dropped
-  // onto <body>. Telegram and API key open something else from here, so the
+  // onto <body>. Most items open something else from here, so the
   // toggle is the sensible place to land.
   const run = (fn) => (e) => {
     e.stopPropagation();

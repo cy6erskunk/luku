@@ -78,7 +78,7 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
   </>);
 }
 
-export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseGraded = true, reverseUnlocked = false, onStartReverse }) {
+export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseGraded = true, reverseUnlocked = false, onStartReverse, nudge = null }) {
   const [dragOver, setDragOver] = useState(false);
   // dragenter/dragleave fire for every child crossed, and Safari reports no
   // relatedTarget on dragleave, so the highlight follows a count of entries.
@@ -256,6 +256,7 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
             </div>
           )}
         </section>
+        {nudge}
       </div>
       {/* Only a mouse can drag a file in, so only a mouse is told it can. */}
       <style>{`

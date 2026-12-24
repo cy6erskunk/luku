@@ -87,6 +87,7 @@ export default function ReviewStage({
   preexistingNewIds,
   deletingIds,
   onSuggestExample, onAcceptExample, onExampleSaveLost,
+  nudge = null,
 }) {
   // Which card's example popup is open, as queue position plus word id rather
   // than a flag: moving on closes it without an effect, and a failed card
@@ -200,6 +201,7 @@ export default function ReviewStage({
           {onGoHome && (
             <button onClick={onGoHome} style={{ ...Bg, width: "100%" }}>← Back to Home</button>
           )}
+          {nudge}
         </div>
       </div>
     );

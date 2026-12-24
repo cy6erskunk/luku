@@ -11,6 +11,8 @@ import ApiKeyScreen from "./components/ApiKeyScreen.jsx";
 import WordList from "./components/WordList.jsx";
 import TelegramConnect from "./components/TelegramConnect.jsx";
 import McpConnect from "./components/McpConnect.jsx";
+import RemindersPanel from "./components/RemindersPanel.jsx";
+import ReminderNudge from "./components/ReminderNudge.jsx";
 import BrandMark from "./components/BrandMark.jsx";
 import { headerBar } from "./lib/styles.js";
 import LoadingSkeleton from "./components/LoadingSkeleton.jsx";
@@ -26,9 +28,15 @@ import { useWords } from "./hooks/useWords.js";
 import { useReview } from "./hooks/useReview.js";
 import { useImageProcessing } from "./hooks/useImageProcessing.js";
 import { useActiveLabel } from "./hooks/useActiveLabel.js";
+import { useAppBadge, useReminders } from "./hooks/useReminders.js";
+import { useReviewRequest } from "./hooks/useReviewRequest.js";
+import { isInstalledApp } from "./lib/push.js";
 import { allLabels, hasLabel, sameLabel } from "../lib/shared/labels.js";
 
 const D = "#0f1117";
+
+/** How long a tapped reminder waits for due words to turn up in a list that has none. */
+const REVIEW_REQUEST_WAIT_MS = 10_000;
 
 /**
  * The auth gate, and nothing else.
@@ -75,6 +83,7 @@ function LukuApp({ user }) {
   const [notice, setNotice] = useState(null);
   const [showTelegram, setShowTelegram] = useState(false);
   const [showMcp, setShowMcp] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
   // Ids added during this reading session, and nothing more: the rows are
   // already in the database. The bucket only holds them out of the regular
   // due queue long enough to offer a Remove, so losing it to a refresh or a
@@ -132,6 +141,39 @@ function LukuApp({ user }) {
 
   useEffect(() => () => resetTesseractWorker(), []);
 
+  const reminders = useReminders(user.id);
+  // Every due word, as the reminder counts them; null until the list is known.
+  useAppBadge(
+    reminders.status === "on",
+    words.loadingWords || words.loadError ? null : words.dbWords.filter((w) => isDue(w)).length,
+  );
+
+  // A review asked for by tapping a reminder. Starting one needs what is
+  // worked out below the key screen's early return, so the way to do it is
+  // left here by the render that gets that far, and the request waits for it.
+  // With nothing due it waits a little longer: the tap also brought the tab
+  // into view, and the refresh that sets off may be about to bring the words.
+  const reviewRequest = useReviewRequest();
+  const openDueReviewRef = useRef(null);
+  openDueReviewRef.current = null;
+  useEffect(() => {
+    const openDueReview = openDueReviewRef.current;
+    if (!reviewRequest.requested || words.loadingWords || words.loadError || !openDueReview) return undefined;
+    if (openDueReview()) { reviewRequest.clear(); return undefined; }
+    const timer = setTimeout(reviewRequest.clear, REVIEW_REQUEST_WAIT_MS);
+    return () => clearTimeout(timer);
+  });
+
+  // Reminders can be opened from the offer of them, which is gone once they
+  // are on, and focus has nowhere to go back to. The menu is always there.
+  const menuButtonRef = useRef(null);
+  const focusMenuButton = () => menuButtonRef.current?.focus({ preventScroll: true });
+  useEffect(() => {
+    if (!showReminders) return undefined;
+    // Runs after the dialog's own cleanup has tried to put focus back.
+    return () => { if (document.activeElement === document.body) focusMenuButton(); };
+  }, [showReminders]);
+
   // A notice is about the screen that raised it, so leaving that screen retires
   // it. That covers a failure still in flight as well: it lands tagged with a
   // stage the reader is no longer on, and nothing renders it.
@@ -158,7 +200,7 @@ function LukuApp({ user }) {
   // A dialog traps focus and declares the rest of the page inert, so this
   // banner would be visible, unreachable and unannounced beneath one. It waits
   // instead; a failure raised inside a dialog is that dialog's to report.
-  const dialogOpen = showWordList || showTelegram || showMcp;
+  const dialogOpen = showWordList || showTelegram || showMcp || showReminders;
   const noticeMessage = !notice || dialogOpen || (notice.stage != null && notice.stage !== stage) ? "" : notice.message;
   const allDueWords = words.dbWords.filter((w) => isDue(w));
   const newWords = words.dbWords.filter((w) => newWordIds.has(w.id));
@@ -184,14 +226,35 @@ function LukuApp({ user }) {
     ? [...words.dbWords].sort((a, b) => (a.interval_days ?? 0) - (b.interval_days ?? 0)).slice(0, 5)
     : [];
 
-  const handleStartReview = () => {
+  const startDuePass = (due) => {
     if (words.loadingWords || review.grading) return;
     // Shuffled, because cards graded in one sitting come due together in the
     // order they were graded, and would otherwise replay it every pass. The
     // bot draws at random too (listDueWords in lib/reviews.js).
-    review.startReview(shuffle(dueWords));
+    review.startReview(shuffle(due));
     setPopup(null);
     setStage(2);
+  };
+  const handleStartReview = () => startDuePass(dueWords);
+
+  // Only from a screen with nothing on it to lose: home, or a finished pass
+  // left open since yesterday. A reader in the middle of a page or a review
+  // gets the app brought forward as they left it.
+  //
+  // Words added earlier in this sitting are in the reminder's count, so they
+  // are in its review too: the app may have been open since yesterday. Their
+  // bucket is emptied, as reloading would have done.
+  //
+  // Returns whether the request has been dealt with, which it has not while
+  // nothing is due yet.
+  openDueReviewRef.current = () => {
+    const idle = stage === 0 ? !image.busy && !image.cropImage : stage === 2 && review.revIdx >= review.queue.length;
+    if (!idle || dialogOpen || review.grading) return true;
+    if (allDueWords.length === 0) return false;
+    setNewWordIds(new Set());
+    setPreexistingNewIds(new Set());
+    startDuePass(allDueWords);
+    return true;
   };
 
   const handleStartNewReview = () => {
@@ -592,6 +655,22 @@ function LukuApp({ user }) {
     return ok;
   };
 
+  const reminderNudge = <ReminderNudge reminders={reminders} onOpen={() => setShowReminders(true)} onDismiss={focusMenuButton} />;
+
+  const handleSignOut = async () => {
+    await reminders.release();
+    try {
+      const result = await authClient.signOut();
+      if (result?.error) throw result.error;
+    } catch (e) {
+      reportClientError("sign out", e);
+      setNotice({ stage: null, message: "Couldn't confirm you were signed out." });
+      // Still signed in, as far as anyone knows, so the reminders just
+      // stopped are wanted after all.
+      if (reminders.status === "on") reminders.check();
+    }
+  };
+
   return (
     <div style={{ minHeight: "100vh", background: D, color: "#e8e0d5", fontFamily: "Georgia,serif" }} onClick={() => setPopup(null)}>
 
@@ -617,15 +696,20 @@ function LukuApp({ user }) {
             </div>
           )}
           <HeaderMenu
+            onReminders={() => setShowReminders(true)}
             onTelegram={() => setShowTelegram(true)}
             onMcp={() => setShowMcp(true)}
             onChangeKey={() => setChangingKey(true)}
-            onSignOut={() => authClient.signOut()}
+            onSignOut={handleSignOut}
+            buttonRef={menuButtonRef}
           />
         </div>
       </div>
 
-      {stage === 0 && <ScanStage image={image} loadingWords={words.loadingWords} dueWords={dueWords} onStartReview={handleStartReview} repeatWords={repeatWords} onStartRepeat={handleStartRepeat} reverseCount={reverseCount} reverseGraded={reverseGraded} reverseUnlocked={reverseUnlocked(words.dbWords)} onStartReverse={handleStartReverse} />}
+      {stage === 0 && <ScanStage image={image} loadingWords={words.loadingWords} dueWords={dueWords} onStartReview={handleStartReview} repeatWords={repeatWords} onStartRepeat={handleStartRepeat} reverseCount={reverseCount} reverseGraded={reverseGraded} reverseUnlocked={reverseUnlocked(words.dbWords)} onStartReverse={handleStartReverse}
+        // Someone who has just put the app on a Home Screen most likely came
+        // for this; in a browser tab it waits until a review is finished.
+        nudge={isInstalledApp() && !words.loadingWords ? reminderNudge : null} />}
       {stage === 1 && (
         <ReadStage
           tokens={tokens}
@@ -684,6 +768,7 @@ function LukuApp({ user }) {
           onSuggestExample={hasApiKey(effectiveKey) ? handleSuggestExample : undefined}
           onAcceptExample={handleAcceptExample}
           onExampleSaveLost={handleExampleSaveLost}
+          nudge={reminderNudge}
         />
       )}
 
@@ -702,6 +787,13 @@ function LukuApp({ user }) {
       )}
 
       {showTelegram && <TelegramConnect onClose={() => setShowTelegram(false)} />}
+      {showReminders && (
+        <RemindersPanel
+          reminders={reminders}
+          onClose={() => setShowReminders(false)}
+          onLost={(message) => setNotice({ stage: null, message })}
+        />
+      )}
       {showMcp && (
         <McpConnect
           endpoint={`${typeof window === "undefined" ? "" : window.location.origin}/api/mcp`}

@@ -249,3 +249,27 @@ CREATE INDEX IF NOT EXISTS review_log_user ON review_log (user_id, reviewed_at);
 -- a database that has not had it.
 ALTER TABLE words ADD COLUMN IF NOT EXISTS labels TEXT[] NOT NULL DEFAULT '{}'
   CONSTRAINT words_labels_max CHECK (cardinality(labels) <= 20);
+
+-- ── Push reminders ───────────────────────────────────────────────────────────
+-- One row per device with daily push reminders on: a browser, or the app added
+-- to a phone's Home Screen. The hour and timezone sit here rather than on the
+-- account because they are the device's, and so that turning a device on is a
+-- single insert.
+--
+-- The endpoint is the push service's address for that device, and the two keys
+-- are what a message to it is encrypted with. None of them is enough to send
+-- one: a push service also wants this deployment's VAPID signature.
+--
+-- Needed by any deployment that sets VAPID_PRIVATE_KEY; run it before setting
+-- that. Without the key nothing reads or writes the table.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint         TEXT PRIMARY KEY,
+  user_id          TEXT NOT NULL,             -- from Neon Auth (Stack Auth user ID)
+  p256dh           TEXT NOT NULL,
+  auth             TEXT NOT NULL,
+  reminder_hour    SMALLINT NOT NULL,         -- 0-23, in the device's local time
+  timezone         TEXT NOT NULL,             -- refreshed whenever the app is opened
+  last_reminded_on DATE,                      -- local date; keeps the hourly cron idempotent
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions (user_id);

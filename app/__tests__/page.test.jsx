@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
+import { PUBLIC_KEY, clearPush, fakeDevice, fakePush } from "../lib/__tests__/helpers/pushEnv.js";
 
 const mocks = vi.hoisted(() => ({
   session: { data: null, isPending: false },
@@ -46,6 +47,7 @@ vi.mock("react-easy-crop", () => ({ default: () => null }));
 
 const Luku = (await import("../page.jsx")).default;
 const { apiKeyStorageKey } = await import("../hooks/useApiKey.js");
+const { remindersStorageKey } = await import("../hooks/useReminders.js");
 
 const WORD = {
   id: 1,
@@ -1026,5 +1028,167 @@ describe("switching accounts", () => {
     expect(await screen.findByText("Photograph a Finnish page")).toBeTruthy();
     expect(screen.queryByText("juoksee")).toBeNull();
     expect(screen.queryByRole("button", { name: "1 words" })).toBeNull();
+  });
+});
+
+describe("reminders", () => {
+  let env;
+  beforeEach(() => { env = fakePush({ subscribedWith: PUBLIC_KEY }); });
+  afterEach(() => { clearPush(); window.history.replaceState(null, "", "/"); });
+
+  const open = async (words = [WORD]) => {
+    signedIn();
+    saveKey();
+    const fetchMock = mockApi({ words });
+    render(<Luku />);
+    await screen.findByText("Photograph a Finnish page");
+    return fetchMock;
+  };
+  // What public/sw.js posts to an app that is already running.
+  const tapReminder = () => act(async () => {
+    env.worker.dispatchEvent(new MessageEvent("message", { data: { type: "luku:review-due" } }));
+  });
+
+  it("starts the due review when opened from a reminder, and only the once", async () => {
+    window.history.replaceState(null, "", "/?review=due");
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    render(<Luku />);
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+    // Gone from the address, so a reload comes back to the home screen.
+    expect(window.location.search).toBe("");
+  });
+
+  it("stays home when what was due has been reviewed since", async () => {
+    window.history.replaceState(null, "", "/?review=due");
+    await open([{ ...WORD, next_review_at: "2999-01-01T00:00:00.000Z" }]);
+    expect(await screen.findByRole("heading", { name: "All caught up" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+  });
+
+  it("starts a review in an app left open on a finished one", async () => {
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: /Review 1 due word/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Easy" })));
+    expect(await screen.findByText("Session complete")).toBeTruthy();
+    await tapReminder();
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+  });
+
+  it("leaves a reader who is in the middle of a page where they were", async () => {
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    await open();
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(["x"], "p.jpg", { type: "image/jpeg" })] } });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    await tapReminder();
+    expect(screen.getByText("Koira")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+  });
+
+  it("reviews words added since the app was opened, which the reminder counted", async () => {
+    const { ocrLocal } = await import("../lib/ocr.js");
+    mocks.translateWord.mockResolvedValue({ base: "koira", translations: ["dog"], formTranslation: "dog", pos: "noun" });
+    signedIn();
+    saveKey();
+    mockApi({ saved: { ...WORD, id: 2, base: "koira", translations: ["dog"], pos: "noun" } });
+    render(<Luku />);
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    await screen.findByText("Photograph a Finnish page");
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(["x"], "p.jpg", { type: "image/jpeg" })] } });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ }));
+    await screen.findByRole("button", { name: "1 new" });
+    fireEvent.click(screen.getByText("Luku"));
+    await screen.findByText("Photograph a Finnish page");
+    await tapReminder();
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "1 new" })).toBeNull();
+  });
+
+  it("leaves focus on the menu once the offer it was opened from is gone", async () => {
+    fakeDevice({ standalone: true });
+    env = fakePush({ permission: "default" });
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url, init) => (String(url).startsWith("/api/push")
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ configured: true, publicKey: PUBLIC_KEY }) }) : inner(url, init))));
+    render(<Luku />);
+    const setUp = await screen.findByRole("button", { name: "Set up" });
+    setUp.focus();
+    fireEvent.click(setUp);
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    await screen.findByText(/Reminders are on/);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+  });
+
+  it("waits for the list when the first load failed", async () => {
+    window.history.replaceState(null, "", "/?review=due");
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    const working = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", vi.fn((url, init) => (down && url === "/api/words" ? Promise.resolve({ ok: false, status: 500 }) : working(url, init))));
+    render(<Luku />);
+    const retry = await screen.findByRole("button", { name: /retry|try again/i });
+    down = false;
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+  });
+
+  it("gives up waiting for due words, rather than starting a review out of nowhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const soon = new Date(Date.now() + 60_000).toISOString();
+      await open([{ ...WORD, next_review_at: soon }]);
+      await tapReminder();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      // Any render at all looks at the request again.
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Telegram" }));
+      expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("keeps the reader's reminders when signing out fails", async () => {
+    const { authClient } = await import("../lib/authClient.js");
+    localStorage.setItem(remindersStorageKey("u1"), JSON.stringify({ hour: 9 }));
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url, init) => (String(url).startsWith("/api/push")
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ configured: true, publicKey: PUBLIC_KEY }) }) : inner(url, init))));
+    render(<Luku />);
+    await screen.findByText("Photograph a Finnish page");
+    authClient.signOut.mockResolvedValue({ error: new Error("down") });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })));
+    expect(await screen.findByText(/Couldn't confirm you were signed out/)).toBeTruthy();
+    await waitFor(() => { expect(env.unsubscribed).toHaveLength(1); expect(env.subscription).not.toBeNull(); });
+  });
+
+  it("stops this device's reminders before signing out", async () => {
+    const { authClient } = await import("../lib/authClient.js");
+    localStorage.setItem(remindersStorageKey("u1"), JSON.stringify({ hour: 9 }));
+    await open();
+    authClient.signOut.mockImplementation(async () => { expect(env.unsubscribed).toHaveLength(1); });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })));
+    await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
   });
 });

@@ -22,6 +22,7 @@
  */
 import { useEffect, useState } from "react";
 import { authClient } from "../lib/authClient.js";
+import { releaseDevice } from "../lib/push.js";
 import { reportClientError } from "../lib/report.js";
 import { Bp, Bg } from "../lib/styles.js";
 import LukuLogo from "./LukuLogo.jsx";
@@ -138,7 +139,7 @@ export function OAuthLogin() {
   }
 
   const resume = async () => {
-    setErr(""); setBusy(true);
+    setErr(""); setBusy("resume");
     try {
       follow(await authClient.oauth2.continue({ selected: true }));
     } catch (e) {
@@ -149,21 +150,23 @@ export function OAuthLogin() {
   };
 
   const switchAccount = async () => {
-    setErr("");
+    setErr(""); setBusy("switch");
     try {
+      await releaseDevice();
       const result = await authClient.signOut();
       if (result?.error) throw result.error;
     } catch (e) {
       reportClientError("[oauth sign-out]", e);
       setErr(`Could not sign out. ${RESTART_CONNECTION}`);
     }
+    setBusy(false);
   };
 
   return (
     <Frame>
       <p style={text}>Signed in as <strong style={{ color: "#e8e0d5" }}>{user.email || user.name}</strong>.</p>
       <button onClick={resume} disabled={busy} style={{ ...Bp, width: "100%", marginBottom: 10, opacity: busy ? 0.6 : 1 }}>
-        {busy ? "Continuing…" : "Continue"}
+        {busy === "resume" ? "Continuing…" : "Continue"}
       </button>
       {/* Signing out keeps the signed query in the URL, so SignIn renders next
           and the authorization resumes under the other account. */}

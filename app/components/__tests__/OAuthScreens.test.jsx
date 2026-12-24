@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { PUBLIC_KEY, clearPush, fakePush } from "../../lib/__tests__/helpers/pushEnv.js";
 
 const mocks = vi.hoisted(() => ({
   session: { data: null, isPending: false },
@@ -130,8 +131,22 @@ describe("OAuthLogin", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /different account/i }));
 
-    expect(mocks.signOut).toHaveBeenCalled();
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalled());
     expect(window.location.search).toBe(SIGNED);
+  });
+
+  it("stops this device's reminders before letting another account in", async () => {
+    const env = fakePush({ subscribedWith: PUBLIC_KEY });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })));
+    at(SIGNED);
+    signedIn();
+    mocks.signOut.mockImplementation(async () => { expect(env.unsubscribed).toHaveLength(1); });
+    try {
+      render(<OAuthLogin />);
+      fireEvent.click(await screen.findByRole("button", { name: /different account/i }));
+      await waitFor(() => expect(mocks.signOut).toHaveBeenCalled());
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally { clearPush(); vi.unstubAllGlobals(); }
   });
 });
 
