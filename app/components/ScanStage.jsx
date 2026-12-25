@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import Cropper from "react-easy-crop";
-import { Bp, Bg } from "../lib/styles.js";
+import { Bp, Bg, pickChip } from "../lib/styles.js";
 import { plural } from "../../lib/shared/plural.js";
 import ReverseButton from "./ReverseButton.jsx";
 import Spinner from "./Spinner.jsx";
@@ -43,9 +43,8 @@ const SIZERS = [
   { dueCount: 0, repeatCount: 888, reverseCount: 100, reverseGraded: false },
 ];
 
-function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, reverseGraded = true, onStartReverse, reverseLocked = false }) {
+function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, reverseCount, reverseGraded = true, onStartReverse, reverseLocked = false, scoped = false }) {
   return (<>
-    <div style={sectionLabel}>Review</div>
     {dueCount > 0 && (<>
       <h2 style={{ fontSize: 26, fontWeight: 400, margin: "0 0 16px" }}>
         {dueCount} {plural(dueCount, "word", "words")} due
@@ -56,7 +55,9 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
     </>)}
     {dueCount === 0 && repeatCount > 0 && (<>
       <h2 style={{ fontSize: 22, fontWeight: 400, margin: "0 0 4px" }}>All caught up</h2>
-      <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>Nothing is due right now. Extra practice doesn&apos;t change the schedule.</p>
+      {/* Narrowed to a label, "nothing is due" would be false while the
+          scope row shows words due under other labels. */}
+      <p style={{ color: "#6b645e", fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>{scoped ? "Nothing with this label is due right now." : "Nothing is due right now."} Extra practice doesn&apos;t change the schedule.</p>
       <button onClick={onStartRepeat} style={{ ...Bg, width: "100%", borderColor: "rgba(74,124,158,0.3)", color: "#6a9ebe" }}>
         Repeat {repeatCount} {plural(repeatCount, "word", "words")}
       </button>
@@ -78,7 +79,29 @@ function ReviewContent({ dueCount, onStartReview, repeatCount, onStartRepeat, re
   </>);
 }
 
-export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseGraded = true, reverseUnlocked = false, onStartReverse, nudge = null }) {
+/**
+ * Narrows every review pass on this screen to one label, or "All". One row
+ * that scrolls sideways rather than wrapping, so a reader with many labels
+ * does not push the review buttons down the screen. Each label shows how many
+ * of its words are due, so the reader can see where the work is; those come
+ * first (page.jsx sorts them).
+ */
+function ScopeRow({ labels, current, onPick }) {
+  return (
+    // The right edge fades out, so a chip cut off there reads as "more this
+    // way" rather than as a broken border.
+    <div role="group" aria-label="Review words with label" style={{ display: "flex", gap: 6, overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px 14px", padding: "0 20px", maskImage: "linear-gradient(to right, #000 calc(100% - 32px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 32px), transparent)" }}>
+      <button aria-pressed={current == null} onClick={() => onPick(null)} style={pickChip(current == null)}>All</button>
+      {labels.map((l) => (
+        <button key={l.name} aria-pressed={current === l.name} onClick={() => onPick(l.name)} style={pickChip(current === l.name)}>
+          {l.name}{l.due > 0 && <span style={{ opacity: 0.6 }}> · {l.due} due</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function ScanStage({ image, loadingWords = false, dueWords, onStartReview, repeatWords, onStartRepeat, reverseCount = 0, reverseGraded = true, reverseUnlocked = false, onStartReverse, labels = [], reviewLabel = null, onReviewLabel, nudge = null }) {
   const [dragOver, setDragOver] = useState(false);
   // dragenter/dragleave fire for every child crossed, and Safari reports no
   // relatedTarget on dragleave, so the highlight follows a count of entries.
@@ -194,7 +217,15 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
           // as its tallest state: nothing below it moves when the list
           // arrives, or when a refresh turns "N words due" into "All caught
           // up" or back.
-          <section style={{ marginBottom: 32, display: "grid" }}>
+          <section style={{ marginBottom: 32 }}>
+            <div style={sectionLabel}>Review</div>
+            {/* Only once the list is in, since which labels exist isn't known
+                before. The row appears above the review buttons, so a reader
+                with labels sees them move down once, when the list arrives. */}
+            {!loadingWords && labels.length > 0 && onReviewLabel && (
+              <ScopeRow labels={labels} current={reviewLabel} onPick={onReviewLabel} />
+            )}
+            <div style={{ display: "grid" }}>
             {SIZERS.map((counts, i) => (
               <div key={i} aria-hidden="true" inert style={{ gridArea: "1 / 1", visibility: "hidden" }}>
                 <ReviewContent {...counts} />
@@ -212,11 +243,12 @@ export default function ScanStage({ image, loadingWords = false, dueWords, onSta
                   repeatCount={repeatWords.length} onStartRepeat={onStartRepeat}
                   reverseCount={showReverse ? reverseCount : 0} reverseGraded={reverseGraded} onStartReverse={onStartReverse}
                   reverseLocked={!reverseUnlocked && !!onStartReverse}
+                  scoped={reviewLabel != null}
                 />
               ) : (<>
-                <div style={sectionLabel}>Review</div>
                 <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "#4a7c9e", fontSize: 13 }}><Spinner size={13} />Loading your words…</div>
               </>)}
+            </div>
             </div>
           </section>
         )}

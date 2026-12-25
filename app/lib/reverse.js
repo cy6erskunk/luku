@@ -9,6 +9,11 @@
  * A pass is the reverse cards that are due, then a few new ones. Once there
  * is nothing left to grade, an ungraded practice pass stands in for it
  * (pickReversePractice), drawn from every word reverse practice has reached.
+ *
+ * Every pass takes an optional `scope`, a predicate on a word (a label, say),
+ * which narrows what the pass draws from. The daily cap on new cards is still
+ * counted over the whole list: a cap per scope would let switching labels
+ * start ten new cards per label each day.
  */
 import { isDue, shuffle } from "./utils.js";
 
@@ -59,11 +64,15 @@ export function reverseDue(words, now = Date.now()) {
   return words.filter((w) => isReverseDue(w, now) && !heldBySibling(w, now));
 }
 
+/** The words a pass may draw from: all of them, or those `scope` accepts. */
+const within = (words, scope) => (scope ? words.filter(scope) : words);
+
 /** What a reverse pass started now would hold: `due` and `fresh` counts. */
-export function reverseCounts(words, now = Date.now()) {
+export function reverseCounts(words, now = Date.now(), { scope } = {}) {
+  const drawn = within(words, scope);
   return {
-    due: reverseDue(words, now).length,
-    fresh: Math.min(reverseNewLeft(words, now), reverseEligible(words, now).length),
+    due: reverseDue(drawn, now).length,
+    fresh: Math.min(reverseNewLeft(words, now), reverseEligible(drawn, now).length),
   };
 }
 
@@ -96,10 +105,10 @@ export function reverseUnlocked(words) {
  * cards, otherwise the ungraded practice pass. `count` is what the button
  * shows — every card the graded pass would hold, or a practice pass's size.
  */
-export function reverseOffer(words, now = Date.now()) {
-  const { due, fresh } = reverseCounts(words, now);
+export function reverseOffer(words, now = Date.now(), { scope } = {}) {
+  const { due, fresh } = reverseCounts(words, now, { scope });
   if (due + fresh > 0) return { graded: true, count: due + fresh };
-  return { graded: false, count: Math.min(REVERSE_PRACTICE_SIZE, reversePracticePool(words, now).length) };
+  return { graded: false, count: Math.min(REVERSE_PRACTICE_SIZE, reversePracticePool(within(words, scope), now).length) };
 }
 
 /** Cards per ungraded practice pass. */
@@ -115,8 +124,8 @@ export const REVERSE_PRACTICE_SIZE = 12;
  *
  * `seen` is a Set of word ids, mutated here so it outlives the pass.
  */
-export function pickReversePractice(words, seen, { size = REVERSE_PRACTICE_SIZE, random = Math.random, now = Date.now() } = {}) {
-  const pool = reversePracticePool(words, now);
+export function pickReversePractice(words, seen, { size = REVERSE_PRACTICE_SIZE, random = Math.random, now = Date.now(), scope } = {}) {
+  const pool = reversePracticePool(within(words, scope), now);
   if (pool.length === 0) return [];
   let unseen = pool.filter((w) => !seen.has(w.id));
   if (unseen.length === 0) {
@@ -140,8 +149,9 @@ export function pickReversePractice(words, seen, { size = REVERSE_PRACTICE_SIZE,
  * sitting come due together and would otherwise replay their order — then
  * up to today's remaining new ones, shuffled too.
  */
-export function pickReversePass(words, { now = Date.now(), random = Math.random } = {}) {
-  const due = shuffle(reverseDue(words, now), random);
-  const fresh = shuffle(reverseEligible(words, now), random).slice(0, reverseNewLeft(words, now));
+export function pickReversePass(words, { now = Date.now(), random = Math.random, scope } = {}) {
+  const drawn = within(words, scope);
+  const due = shuffle(reverseDue(drawn, now), random);
+  const fresh = shuffle(reverseEligible(drawn, now), random).slice(0, reverseNewLeft(words, now));
   return [...due, ...fresh];
 }

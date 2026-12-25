@@ -6,7 +6,7 @@
  * suites; this one exercises the wiring between them.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from "@testing-library/react";
 import { PUBLIC_KEY, clearPush, fakeDevice, fakePush } from "../lib/__tests__/helpers/pushEnv.js";
 
 const mocks = vi.hoisted(() => ({
@@ -973,6 +973,127 @@ describe("labelling words while reading", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("Couldn't confirm “Chapter 3” was added to koira");
     expect(screen.getByRole("button", { name: "+ Label Chapter 3" })).toBeTruthy();
+  });
+});
+
+describe("narrowing review to a label", () => {
+  const AHEAD = "2999-01-01T00:00:00.000Z";
+  // Two due words, one in "Ch 3"; a third with a label but not due.
+  const WORDS = [
+    { ...WORD, id: 1, base: "juosta", labels: ["Ch 3"] },
+    { ...WORD, id: 2, base: "talo", translations: ["house"], labels: [] },
+    { ...WORD, id: 3, base: "metsä", translations: ["forest"], labels: ["Luonto"], next_review_at: AHEAD },
+  ];
+  const scopeRow = () => screen.getByRole("group", { name: "Review words with label" });
+
+  beforeEach(() => { signedIn(); saveKey(); });
+
+  it("offers every label with its due count, and none for a reader without labels", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    const chips = within(scopeRow()).getAllByRole("button").map((b) => b.textContent);
+    expect(chips).toEqual(["All", "Ch 3 · 1 due", "Luonto"]);
+    expect(within(scopeRow()).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+
+    mockApi({ words: WORDS.map((w) => ({ ...w, labels: [] })) });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    expect(screen.queryByRole("group", { name: "Review words with label" })).toBeNull();
+  });
+
+  it("lists labels with the most words due first, so they are in view before the row scrolls", async () => {
+    mockApi({ words: [
+      { ...WORD, id: 1, labels: ["Aamu"], next_review_at: AHEAD },
+      { ...WORD, id: 2, labels: ["Zeta"] },
+      { ...WORD, id: 3, labels: ["Myöhä", "Zeta"] },
+      { ...WORD, id: 4, labels: ["Myöhä"], next_review_at: AHEAD },
+    ] });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    expect(within(scopeRow()).getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Zeta · 2 due", "Myöhä · 1 due", "Aamu"]);
+  });
+
+  it("draws the due pass only from the label's words, and names the label in the pass", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: /^Ch 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 due word" }));
+
+    expect(screen.getByText("juosta")).toBeTruthy();
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(screen.getByTitle("Ch 3").textContent).toBe("Ch 3");
+  });
+
+  it("repeats only the label's words once none of them is due", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: "Luonto" }));
+    // Not "nothing is due": the row shows Ch 3 with a word due.
+    expect(screen.getAllByText(/Nothing with this label is due right now/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Repeat 1 word" }));
+    expect(screen.getByText("metsä")).toBeTruthy();
+  });
+
+  it("says an empty narrowed pass has nothing due for the label, not for every word", async () => {
+    // Reached from the read stage's review button while the label has nothing due.
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: "Luonto" }));
+
+    const file = new File(["x"], "page.jpg", { type: "image/jpeg" });
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    fireEvent.click(screen.getByRole("button", { name: "Done Reading → Review" }));
+
+    expect(screen.getByText(/No words labelled “Luonto” are due/)).toBeTruthy();
+    expect(screen.queryByText(/No words due for review/)).toBeNull();
+  });
+
+  it("narrows reverse practice to the label too", async () => {
+    const unlocked = { review_count: 2, next_review_at: AHEAD, reverse: null };
+    mockApi({ words: [{ ...WORDS[0], ...unlocked }, { ...WORDS[1], ...unlocked }, WORDS[2]] });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Reverse practice.*\(2\)/ });
+
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: /^Ch 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Reverse practice.*\(1\)/ }));
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+  });
+
+  it("follows a rename of the label, and goes back to every word once it is removed", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: /^Ch 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "3 words" }));
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 1, labels: ["Luku 3"] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Ch 3 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename “Ch 3”" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Luku 3" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rename" })); });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(within(scopeRow()).getByRole("button", { name: /^Luku 3/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Review 1 due word" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "3 words" }));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 1, labels: [] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Luku 3 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove label" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove label" })); });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(within(scopeRow()).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Review 2 due words" })).toBeTruthy();
   });
 });
 

@@ -80,7 +80,7 @@ export default function ReviewStage({
   queue, revIdx, showAnswer, setShowAnswer, grading,
   dbWords, loadingWords,
   onGrade, onScanAnother, onGoHome, onRemoveNew, onKeepNew, onAgainNew,
-  isRepeat, isNewReview, isReverse, isReversePractice = false,
+  isRepeat, isNewReview, isReverse, isReversePractice = false, scopeLabel = null,
   reverseCount, reverseGraded = true, onStartReverse,
   repeatWords, onStartRepeat,
   dueWords, onStartReview,
@@ -162,7 +162,9 @@ export default function ReviewStage({
         <div style={{ fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 14, fontFamily: "monospace" }}>{stepLabel}</div>
         <div style={{ textAlign: "center", padding: "50px 0" }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}>✓</div>
-          <div style={{ color: "#6b645e", fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>All caught up!<br />No words due for review.</div>
+          {/* Narrowed to a label, "no words due" would be false while words under
+              other labels wait. */}
+          <div style={{ color: "#6b645e", fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>All caught up!<br />{scopeLabel ? `No words labelled “${scopeLabel}” are due.` : "No words due for review."}</div>
           <div style={{ color: "#4a4040", fontSize: 12, marginBottom: 20 }}>{dbWords.length} {plural(dbWords.length, "word", "words")} in your vocabulary.</div>
           {repeatWords?.length > 0 && (
             <button onClick={onStartRepeat} style={{ ...Bp, padding: "9px 20px", marginBottom: 10, width: "100%" }}>
@@ -223,8 +225,10 @@ export default function ReviewStage({
     <div style={{ padding: "24px 18px 36px", maxWidth: 460, margin: "0 auto" }}>
       <div style={{ fontSize: 10, letterSpacing: "0.15em", textTransform: "uppercase", color: "#4a7c9e", marginBottom: 14, fontFamily: "monospace" }}>{stepLabel}</div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{ fontSize: 16, fontWeight: 400 }}>{heading}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <div style={{ fontSize: 16, fontWeight: 400, flexShrink: 0 }}>{heading}</div>
+          {/* The label this pass was narrowed to on the home screen. */}
+          {scopeLabel && <div title={scopeLabel} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11, color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.3)", borderRadius: 10, padding: "1px 8px", fontFamily: "monospace" }}>{scopeLabel}</div>}
           {isReversePractice && <NotGradedTag />}
           {isRepeat && <div style={{ fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: "#6a9ebe", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.25)", borderRadius: 10, padding: "2px 7px", fontFamily: "monospace" }}>no schedule update</div>}
           {/* Not a gate: the word was written to the database the moment it
@@ -234,7 +238,7 @@ export default function ReviewStage({
               says "saved" rather than asking to keep. */}
           {isNewReview && <div style={{ fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: "#7ab4d4", background: "rgba(74,124,158,0.12)", border: "1px solid rgba(74,124,158,0.25)", borderRadius: 10, padding: "2px 7px", fontFamily: "monospace" }}>saved · remove?</div>}
         </div>
-        <div style={{ fontSize: 12, color: "#555" }}>{revIdx + 1} / {queue.length}</div>
+        <div style={{ fontSize: 12, color: "#555", whiteSpace: "nowrap", flexShrink: 0, marginLeft: 8 }}>{revIdx + 1} / {queue.length}</div>
       </div>
       <div style={{ height: 3, background: "rgba(255,255,255,0.06)", borderRadius: 2, marginBottom: 24, overflow: "hidden" }}>
         <div style={{ height: "100%", width: `${(revIdx / queue.length) * 100}%`, background: isRepeat || isNewReview || isReversePractice ? "rgba(74,124,158,0.5)" : "#4a7c9e", transition: "width 0.3s" }} />
