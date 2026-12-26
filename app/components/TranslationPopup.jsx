@@ -3,7 +3,7 @@ import Spinner from "./Spinner.jsx";
 
 const POS_CLR = { verb: "#7a9e7e", noun: "#9e8a7a", adjective: "#7a8a9e", adverb: "#9e7a9e" };
 
-export default function TranslationPopup({ popup, containerRef, session, onAddWord, onSwitchBase, onAddApiKey }) {
+export default function TranslationPopup({ popup, containerRef, session, onAddWord, onSwitchBase, onAddApiKey, labelOffer = null }) {
   if (!popup) return null;
   const containerWidth = containerRef?.current?.offsetWidth ?? 360;
   const left = Math.max(Math.min((popup.x ?? 150) - 125, containerWidth - 258), 4);
@@ -120,11 +120,36 @@ export default function TranslationPopup({ popup, containerRef, session, onAddWo
             {entry && (
               added
                 ? <div style={{ fontSize: 11, color: "#4a7c9e", textAlign: "center", padding: 5, background: "rgba(74,124,158,0.1)", borderRadius: 6 }}>✓ Added to review</div>
-                : <button onClick={onAddWord} disabled={popup.switching} style={{ width: "100%", padding: 7, fontSize: 12, cursor: popup.switching ? "default" : "pointer", background: "rgba(74,124,158,0.18)", border: "1px solid rgba(74,124,158,0.38)", color: "#7ab4d4", borderRadius: 7, fontFamily: "inherit", opacity: popup.switching ? 0.6 : 1 }}>+ Add to review list</button>
+                : <button onClick={onAddWord} disabled={popup.switching} style={{ width: "100%", padding: 7, fontSize: 12, cursor: popup.switching ? "default" : "pointer", background: "rgba(74,124,158,0.18)", border: "1px solid rgba(74,124,158,0.38)", color: "#7ab4d4", borderRadius: 7, fontFamily: "inherit", opacity: popup.switching ? 0.6 : 1 }}>
+                    + Add to review list
+                    {labelOffer && <span style={{ display: "block", fontSize: 10, color: "#5a8aa8", marginTop: 2 }}>labelled {labelOffer.label}</span>}
+                  </button>
             )}
+            <LabelOffer offer={labelOffer} />
           </>
         )
       }
     </div>
+  );
+}
+
+/**
+ * For a word already on the list: whether it carries the label the reader is
+ * tagging with, and if not, a button to add it. A word not yet saved gets the
+ * label with Add instead, which says so.
+ */
+function LabelOffer({ offer }) {
+  if (!offer?.saved) return null;
+  if (offer.has) {
+    return <div style={{ fontSize: 10, color: "#5a8aa8", textAlign: "center", marginTop: 6, fontFamily: "monospace" }}>✓ labelled {offer.label}</div>;
+  }
+  return (
+    <button
+      onClick={offer.pending ? undefined : offer.onAdd}
+      aria-disabled={offer.pending || undefined}
+      style={{ width: "100%", marginTop: 6, padding: 5, fontSize: 11, cursor: offer.pending ? "default" : "pointer", background: "none", border: "1px dashed rgba(74,124,158,0.4)", color: "#7ab4d4", borderRadius: 7, fontFamily: "inherit", opacity: offer.pending ? 0.6 : 1 }}
+    >
+      {offer.pending ? `Labelling ${offer.label}…` : `+ Label ${offer.label}`}
+    </button>
   );
 }

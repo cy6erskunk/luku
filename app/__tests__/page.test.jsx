@@ -6,7 +6,8 @@
  * suites; this one exercises the wiring between them.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from "@testing-library/react";
+import { PUBLIC_KEY, clearPush, fakeDevice, fakePush } from "../lib/__tests__/helpers/pushEnv.js";
 
 const mocks = vi.hoisted(() => ({
   session: { data: null, isPending: false },
@@ -46,6 +47,7 @@ vi.mock("react-easy-crop", () => ({ default: () => null }));
 
 const Luku = (await import("../page.jsx")).default;
 const { apiKeyStorageKey } = await import("../hooks/useApiKey.js");
+const { remindersStorageKey } = await import("../hooks/useReminders.js");
 
 const WORD = {
   id: 1,
@@ -844,6 +846,257 @@ describe("reading a scanned page", () => {
  * everything the first reader accumulated has to go with their session rather
  * than sit in state the next one inherits.
  */
+describe("labelling words while reading", () => {
+  const KOIRA = { ...WORD, id: 3, base: "koira", translations: ["dog"], pos: "noun", labels: [] };
+
+  beforeEach(() => {
+    signedIn();
+    saveKey();
+    localStorage.setItem("active_label:u1", "Chapter 3");
+    mocks.translateWord.mockResolvedValue({ base: "koira", translations: ["dog"], formTranslation: "dog", pos: "noun" });
+  });
+
+  /** Routes the calls these tests make; `patch` answers the label PATCH. */
+  function stubFetch({ words = [], saved = null, patch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ word: { id: 3, labels: ["Chapter 3"] } }) }) } = {}) {
+    const fetchMock = vi.fn((url, opts = {}) => {
+      if (String(url).startsWith("/api/words") && opts.method === "POST") {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ word: saved }) });
+      }
+      if (String(url).startsWith("/api/words") && opts.method === "PATCH") return patch();
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words }) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  async function scan() {
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    const file = new File(["x"], "page.jpg", { type: "image/jpeg" });
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+  }
+
+  const bodyOf = (fetchMock, method) => JSON.parse(fetchMock.mock.calls.find(([, o]) => o?.method === method)[1].body);
+
+  it("saves a word with the label in use, which the bar names", async () => {
+    const fetchMock = stubFetch({ saved: { ...KOIRA, labels: ["Chapter 3"] } });
+    render(<Luku />);
+    await scan();
+    expect(screen.getByText(/Words you add are labelled/).parentElement.textContent).toContain("Chapter 3");
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ })); });
+
+    expect(bodyOf(fetchMock, "POST").labels).toEqual(["Chapter 3"]);
+    expect(await screen.findByText("✓ labelled Chapter 3")).toBeTruthy();
+  });
+
+  it("saves a word without labels once labelling is stopped", async () => {
+    const fetchMock = stubFetch({ saved: KOIRA });
+    render(<Luku />);
+    await scan();
+    fireEvent.click(screen.getByRole("button", { name: "Stop labelling words Chapter 3" }));
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ })); });
+
+    expect("labels" in bodyOf(fetchMock, "POST")).toBe(false);
+    expect(localStorage.getItem("active_label:u1")).toBeNull();
+  });
+
+  it("labels a word already on the list from its popup", async () => {
+    const fetchMock = stubFetch({ words: [KOIRA] });
+    render(<Luku />);
+    await scan();
+    await screen.findByRole("button", { name: "1 words" });
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+
+    expect(bodyOf(fetchMock, "PATCH")).toEqual({ id: 3, addLabels: ["Chapter 3"], removeLabels: [] });
+    expect(await screen.findByText("✓ labelled Chapter 3")).toBeTruthy();
+  });
+
+  it("labels a second word while the first is still being labelled", async () => {
+    const JUOSTA = { ...WORD, id: 4, labels: [] };
+    mocks.translateWord.mockImplementation((_k, form) => Promise.resolve(form === "Koira"
+      ? { base: "koira", translations: ["dog"], pos: "noun" }
+      : { base: "juosta", translations: ["to run"], pos: "verb" }));
+    const patches = [];
+    const fetchMock = stubFetch({
+      words: [KOIRA, JUOSTA],
+      patch: () => new Promise((resolve) => patches.push(resolve)),
+    });
+    render(<Luku />);
+    await scan();
+    await screen.findByRole("button", { name: "2 words" });
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+    await act(async () => { fireEvent.click(screen.getByText("juoksee")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+
+    expect(fetchMock.mock.calls.filter(([, o]) => o?.method === "PATCH").map(([, o]) => JSON.parse(o.body).id)).toEqual([3, 4]);
+    await act(async () => { for (const p of patches) p({ ok: true, status: 200, json: () => Promise.resolve({ word: { id: 0, labels: [] } }) }); });
+  });
+
+  it("follows a rename of the label in use, and drops it once removed everywhere", async () => {
+    // Left behind, the old name came back with the next word added.
+    stubFetch({ words: [{ ...KOIRA, labels: ["Chapter 3"] }] });
+    render(<Luku />);
+    await scan();
+    fireEvent.click(await screen.findByRole("button", { name: "1 words" }));
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 3, labels: ["Luku 3"] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Chapter 3 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename “Chapter 3”" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Luku 3" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rename" })); });
+    expect(localStorage.getItem("active_label:u1")).toBe("Luku 3");
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 3, labels: [] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Remove label" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove label" })); });
+    expect(localStorage.getItem("active_label:u1")).toBeNull();
+  });
+
+  it("says so when labelling a saved word did not land", async () => {
+    stubFetch({ words: [KOIRA], patch: failed });
+    render(<Luku />);
+    await scan();
+    await screen.findByRole("button", { name: "1 words" });
+
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "+ Label Chapter 3" })); });
+
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't confirm “Chapter 3” was added to koira");
+    expect(screen.getByRole("button", { name: "+ Label Chapter 3" })).toBeTruthy();
+  });
+});
+
+describe("narrowing review to a label", () => {
+  const AHEAD = "2999-01-01T00:00:00.000Z";
+  // Two due words, one in "Ch 3"; a third with a label but not due.
+  const WORDS = [
+    { ...WORD, id: 1, base: "juosta", labels: ["Ch 3"] },
+    { ...WORD, id: 2, base: "talo", translations: ["house"], labels: [] },
+    { ...WORD, id: 3, base: "metsä", translations: ["forest"], labels: ["Luonto"], next_review_at: AHEAD },
+  ];
+  const scopeRow = () => screen.getByRole("group", { name: "Review words with label" });
+
+  beforeEach(() => { signedIn(); saveKey(); });
+
+  it("offers every label with its due count, and none for a reader without labels", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    const chips = within(scopeRow()).getAllByRole("button").map((b) => b.textContent);
+    expect(chips).toEqual(["All", "Ch 3 · 1 due", "Luonto"]);
+    expect(within(scopeRow()).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+
+    mockApi({ words: WORDS.map((w) => ({ ...w, labels: [] })) });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    expect(screen.queryByRole("group", { name: "Review words with label" })).toBeNull();
+  });
+
+  it("lists labels with the most words due first, so they are in view before the row scrolls", async () => {
+    mockApi({ words: [
+      { ...WORD, id: 1, labels: ["Aamu"], next_review_at: AHEAD },
+      { ...WORD, id: 2, labels: ["Zeta"] },
+      { ...WORD, id: 3, labels: ["Myöhä", "Zeta"] },
+      { ...WORD, id: 4, labels: ["Myöhä"], next_review_at: AHEAD },
+    ] });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    expect(within(scopeRow()).getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Zeta · 2 due", "Myöhä · 1 due", "Aamu"]);
+  });
+
+  it("draws the due pass only from the label's words, and names the label in the pass", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: /^Ch 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 due word" }));
+
+    expect(screen.getByText("juosta")).toBeTruthy();
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(screen.getByTitle("Ch 3").textContent).toBe("Ch 3");
+  });
+
+  it("repeats only the label's words once none of them is due", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: "Luonto" }));
+    // Not "nothing is due": the row shows Ch 3 with a word due.
+    expect(screen.getAllByText(/Nothing with this label is due right now/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Repeat 1 word" }));
+    expect(screen.getByText("metsä")).toBeTruthy();
+  });
+
+  it("says an empty narrowed pass has nothing due for the label, not for every word", async () => {
+    // Reached from the read stage's review button while the label has nothing due.
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: "Luonto" }));
+
+    const file = new File(["x"], "page.jpg", { type: "image/jpeg" });
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    fireEvent.click(screen.getByRole("button", { name: "Done Reading → Review" }));
+
+    expect(screen.getByText(/No words labelled “Luonto” are due/)).toBeTruthy();
+    expect(screen.queryByText(/No words due for review/)).toBeNull();
+  });
+
+  it("narrows reverse practice to the label too", async () => {
+    const unlocked = { review_count: 2, next_review_at: AHEAD, reverse: null };
+    mockApi({ words: [{ ...WORDS[0], ...unlocked }, { ...WORDS[1], ...unlocked }, WORDS[2]] });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Reverse practice.*\(2\)/ });
+
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: /^Ch 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Reverse practice.*\(1\)/ }));
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+  });
+
+  it("follows a rename of the label, and goes back to every word once it is removed", async () => {
+    mockApi({ words: WORDS });
+    render(<Luku />);
+    await screen.findByRole("button", { name: /Review 2 due words/ });
+    fireEvent.click(within(scopeRow()).getByRole("button", { name: /^Ch 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "3 words" }));
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 1, labels: ["Luku 3"] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Ch 3 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename “Ch 3”" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Luku 3" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rename" })); });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(within(scopeRow()).getByRole("button", { name: /^Luku 3/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Review 1 due word" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "3 words" }));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 1, labels: [] }] }) })));
+    fireEvent.click(screen.getByRole("button", { name: "Luku 3 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove label" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove label" })); });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(within(scopeRow()).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Review 2 due words" })).toBeTruthy();
+  });
+});
+
 describe("switching accounts", () => {
   const SCANNED = "Koira juoksee.";
 
@@ -896,5 +1149,167 @@ describe("switching accounts", () => {
     expect(await screen.findByText("Photograph a Finnish page")).toBeTruthy();
     expect(screen.queryByText("juoksee")).toBeNull();
     expect(screen.queryByRole("button", { name: "1 words" })).toBeNull();
+  });
+});
+
+describe("reminders", () => {
+  let env;
+  beforeEach(() => { env = fakePush({ subscribedWith: PUBLIC_KEY }); });
+  afterEach(() => { clearPush(); window.history.replaceState(null, "", "/"); });
+
+  const open = async (words = [WORD]) => {
+    signedIn();
+    saveKey();
+    const fetchMock = mockApi({ words });
+    render(<Luku />);
+    await screen.findByText("Photograph a Finnish page");
+    return fetchMock;
+  };
+  // What public/sw.js posts to an app that is already running.
+  const tapReminder = () => act(async () => {
+    env.worker.dispatchEvent(new MessageEvent("message", { data: { type: "review-due" } }));
+  });
+
+  it("starts the due review when opened from a reminder, and only the once", async () => {
+    window.history.replaceState(null, "", "/?review=due");
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    render(<Luku />);
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+    // Gone from the address, so a reload comes back to the home screen.
+    expect(window.location.search).toBe("");
+  });
+
+  it("stays home when what was due has been reviewed since", async () => {
+    window.history.replaceState(null, "", "/?review=due");
+    await open([{ ...WORD, next_review_at: "2999-01-01T00:00:00.000Z" }]);
+    expect(await screen.findByRole("heading", { name: "All caught up" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+  });
+
+  it("starts a review in an app left open on a finished one", async () => {
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: /Review 1 due word/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Easy" })));
+    expect(await screen.findByText("Session complete")).toBeTruthy();
+    await tapReminder();
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+  });
+
+  it("leaves a reader who is in the middle of a page where they were", async () => {
+    const { ocrLocal } = await import("../lib/ocr.js");
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    await open();
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(["x"], "p.jpg", { type: "image/jpeg" })] } });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    await tapReminder();
+    expect(screen.getByText("Koira")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+  });
+
+  it("reviews words added since the app was opened, which the reminder counted", async () => {
+    const { ocrLocal } = await import("../lib/ocr.js");
+    mocks.translateWord.mockResolvedValue({ base: "koira", translations: ["dog"], formTranslation: "dog", pos: "noun" });
+    signedIn();
+    saveKey();
+    mockApi({ saved: { ...WORD, id: 2, base: "koira", translations: ["dog"], pos: "noun" } });
+    render(<Luku />);
+    ocrLocal.mockResolvedValue("Koira juoksee.");
+    await screen.findByText("Photograph a Finnish page");
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [new File(["x"], "p.jpg", { type: "image/jpeg" })] } });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip crop" }));
+    await screen.findByText("Koira");
+    await act(async () => { fireEvent.click(screen.getByText("Koira")); });
+    fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ }));
+    await screen.findByRole("button", { name: "1 new" });
+    fireEvent.click(screen.getByText("Luku"));
+    await screen.findByText("Photograph a Finnish page");
+    await tapReminder();
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "1 new" })).toBeNull();
+  });
+
+  it("leaves focus on the menu once the offer it was opened from is gone", async () => {
+    fakeDevice({ standalone: true });
+    env = fakePush({ permission: "default" });
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url, init) => (String(url).startsWith("/api/push")
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ configured: true, publicKey: PUBLIC_KEY }) }) : inner(url, init))));
+    render(<Luku />);
+    const setUp = await screen.findByRole("button", { name: "Set up" });
+    setUp.focus();
+    fireEvent.click(setUp);
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on reminders" }));
+    await screen.findByText(/Reminders are on/);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
+  });
+
+  it("waits for the list when the first load failed", async () => {
+    window.history.replaceState(null, "", "/?review=due");
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    const working = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", vi.fn((url, init) => (down && url === "/api/words" ? Promise.resolve({ ok: false, status: 500 }) : working(url, init))));
+    render(<Luku />);
+    const retry = await screen.findByRole("button", { name: /retry|try again/i });
+    down = false;
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeTruthy();
+  });
+
+  it("gives up waiting for due words, rather than starting a review out of nowhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const soon = new Date(Date.now() + 60_000).toISOString();
+      await open([{ ...WORD, next_review_at: soon }]);
+      await tapReminder();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      // Any render at all looks at the request again.
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Telegram" }));
+      expect(screen.queryByRole("button", { name: "Show answer" })).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("keeps the reader's reminders when signing out fails", async () => {
+    const { authClient } = await import("../lib/authClient.js");
+    localStorage.setItem(remindersStorageKey("u1"), JSON.stringify({ hour: 9 }));
+    signedIn();
+    saveKey();
+    mockApi({ words: [WORD] });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url, init) => (String(url).startsWith("/api/push")
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ configured: true, publicKey: PUBLIC_KEY }) }) : inner(url, init))));
+    render(<Luku />);
+    await screen.findByText("Photograph a Finnish page");
+    authClient.signOut.mockResolvedValue({ error: new Error("down") });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })));
+    expect(await screen.findByText(/Couldn't confirm you were signed out/)).toBeTruthy();
+    await waitFor(() => { expect(env.unsubscribed).toHaveLength(1); expect(env.subscription).not.toBeNull(); });
+  });
+
+  it("stops this device's reminders before signing out", async () => {
+    const { authClient } = await import("../lib/authClient.js");
+    localStorage.setItem(remindersStorageKey("u1"), JSON.stringify({ hour: 9 }));
+    await open();
+    authClient.signOut.mockImplementation(async () => { expect(env.unsubscribed).toHaveLength(1); });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })));
+    await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
   });
 });

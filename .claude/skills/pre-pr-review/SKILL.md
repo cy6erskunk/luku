@@ -1,6 +1,6 @@
 ---
 name: pre-pr-review
-description: Luku's own pre-PR code review. Run it before creating a pull request (a hook blocks Claude's own PR-creation tool calls until it has passed for the current commit; the app's Create PR button is not gated), on a branch whose PR is already open but unreviewed, and before pushing follow-up commits to an open one. Reviews the branch against this repository's practices and against what past reviews found. `/pre-pr-review learn [PR numbers]` reads review threads from merged or open PRs and updates the checklist so the next review catches what the last one missed.
+description: Luku's own pre-PR code review. Run it before creating a pull request (a hook blocks Claude's own PR-creation tool calls until it has passed for the current commit; the app's Create PR button is not gated), on a branch whose PR is already open but unreviewed, and before pushing follow-up commits to an open one. Reviews the branch against this repository's practices and against what past reviews found, and screenshots any UI the diff changes, checks them, and shows them to the human. `/pre-pr-review learn [PR numbers]` reads review threads from merged or open PRs and updates the checklist so the next review catches what the last one missed.
 ---
 
 # Pre-PR review for Luku
@@ -18,6 +18,7 @@ The files beside this one are the skill's memory, and they are meant to change:
 |---|---|
 | `checklist.md` | The questions a review walks through, grouped by the paths a diff touches. Every item that came from a real finding names it (`F12`). |
 | `findings.md` | The log of what reviews actually found — each entry the pattern, what missed it, and the check that would have caught it. Also the list of PRs already learned from. |
+| `screenshots/` | `screenshots.md`, the UI screenshot step (review step 5), and `harness.mjs`, which runs the app on `next dev` with every API call answered in the browser, so any screen can be reached with fixture data. |
 | `../../hooks/require-review.mjs` | The gate. Blocks `create_pull_request` / `gh pr create` *tool calls* unless this review was recorded for the commit being proposed. A PR opened from the Claude app's Create PR button or GitHub's UI never passes through it. |
 
 `CLAUDE.md` and `PRACTICES.md` remain the source of the rules. The checklist
@@ -76,7 +77,26 @@ checklist would: what input, ordering, unmount, retry, half-applied schema or
 second tab breaks this? Run `/code-review` on the diff as well when it is
 available; its findings join the report on the same terms.
 
-### 5. Report
+### 5. Screenshot what the diff draws
+
+If the diff changes what is drawn (`app/components/**`, `app/page.jsx`,
+`app/layout.jsx`, `app/lib/styles.js`, or a hook a component renders),
+follow `screenshots/screenshots.md`:
+
+1. List every screen and state the change touches, including long values and
+   the screens around it.
+2. Shoot them at phone width with a scenario built on `screenshots/harness.mjs`.
+3. Look at every image yourself, and zoom into small details. Anything wrong
+   (wrapping, an off-centre icon, overlap, clipped text) is a finding for
+   step 6.
+4. Fix, then shoot again. When they look right, send them to the human and
+   ask them to take a look. Say which states couldn't be captured, such as
+   native dropdowns and dialogs.
+
+With no visible change, say "Screenshots: not applicable, nothing drawn
+changed" in the report.
+
+### 6. Report
 
 One block per finding, most severe first:
 
@@ -93,11 +113,11 @@ rather than building for it. After the findings, one line per checklist
 section walked: `Async UI — checked, nothing found` is useful; it is what
 lets the reader trust the sections with no findings.
 
-### 6. Fix, re-check, record
+### 7. Fix, re-check, record
 
 - Fix every blocking and should-fix finding, in follow-up commits with
-  messages that say what was wrong (PRACTICES §12), then repeat steps 2–5 on
-  the new HEAD. Nits: fix the plainly correct ones, list the rest.
+  messages that say what was wrong (PRACTICES §12), then repeat steps 2–6 on
+  the new HEAD, re-shooting any screen a fix changed. Nits: fix the plainly correct ones, list the rest.
 - **Learn from this review too.** Any finding that no checklist item would
   have prompted gets an entry in `findings.md` (source: `self-review`),
   following the rules in *Mode: learn*, step 4. A review that found nothing

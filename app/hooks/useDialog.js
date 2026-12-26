@@ -32,6 +32,11 @@ export function useDialog(onClose) {
 
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
+        // A field inside the dialog that cancels itself on Escape (LabelInput)
+        // says so with data-own-escape; this listener runs first, in the
+        // capture phase, so without the opt-out one press closed the field
+        // and the whole dialog with it.
+        if (e.target?.closest?.("[data-own-escape]")) return;
         e.stopPropagation();
         onCloseRef.current?.();
         return;

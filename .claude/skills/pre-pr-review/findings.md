@@ -175,7 +175,7 @@ Check: write files with the editor tools, not shell heredocs; reread any
 code block in docs as it will render.
 
 ## F17 — A displayed value outlives the thing it describes
-PR #156 · Claude review · UI state · fixed · open
+PR #156 · Claude review · UI state · fixed · promoted
 What happened: after revoking the token just minted, the "copy it now" box
 still offered the dead credential.
 Missed because: the mint display and the revoke list were separate state.
@@ -566,3 +566,112 @@ loading screens as one sequence.
 Check: a component with mount-time state (a delay, an animation, a timer)
 rendered from more than one place — can those places follow each other, and
 does the remount reset something the reader can see?
+
+## F48 — A third-party script sent the whole page URL, query string included
+PR (this branch, Vercel Web Analytics) · self-review · dependencies / privacy · fixed · open
+What happened: `<Analytics />` reports each page's full `url`, and the OAuth
+consent and login screens carry the signed authorization request (`client_id`,
+`redirect_uri`, `state`, `sig`) in their query string. A `beforeSend` now
+strips query and hash; no page is told apart by its query.
+Missed because: adding the component is a two-line change, and what it
+collects was not asked about.
+Check: a script or SDK that reports page loads, errors or traces — which
+routes put something in the URL (a query, a hash, a path segment) that should
+not leave for that vendor, and is it redacted before sending?
+
+## F49 — Remembered state names a thing a rename or delete changed
+PR (this branch, labels UI) · self-review (`/code-review`) · UI state · fixed · promoted
+What happened: renaming or removing a label in the word list left the
+reader's active label (`useActiveLabel`, also in localStorage) on the old
+name, so the next word added while reading brought the old label back.
+Missed because: the rename updated every row that showed the label; the one
+place that *remembered* it was a different hook. A recurrence of F17.
+Check: when this UI renames, deletes or invalidates something, is every
+other place that shows *or remembers* it (other state, localStorage)
+updated in the same handler?
+
+## F50 — A focus target that the write itself takes off screen
+PR (this branch, labels UI) · self-review (`/code-review`) · Accessibility · fixed · promoted
+What happened: in the word list filtered to a label, removing that label
+from a row removed the row, and with it the "+ label" button focus was meant
+to return to; focus fell to `<body>` inside the modal.
+Missed because: the return target was chosen for the unfiltered list; the
+filter that hides the row after the write was not considered.
+Check: where does focus go if the element it returns to is gone after the
+write lands (filtered away, deleted, last of its kind)? Fall back to
+something always present.
+Recurred on the push reminders branch: turning reminders on removed the offer
+the panel had been opened from.
+
+## F51 — A one-slot in-flight guard silently refuses the next item
+PR (this branch, labels UI) · self-review · Async UI · fixed · open
+What happened: the popup's "+ Label" kept one in-flight word id and returned
+early while it was set, so tapping on to the next word and pressing it did
+nothing and said nothing.
+Missed because: the guard was written against a double click on one word,
+not two words in quick succession.
+Check: an in-flight guard — is it keyed per item it protects, and does
+anything it refuses say so?
+
+## F52 — A credential redacted in the one shape the author thought of
+PR (this branch, push reminders) · self-review (`/code-review`) · error reporting · fixed · promoted
+What happened: a device's push endpoint was redacted wherever it appeared as
+a whole URL, and a test said so. Sentry's fetch spans also record the host,
+path and query as separate attributes, so the address could be put back
+together from any sampled reminder.
+Missed because: the test used the shape the pattern was written for, not
+the attributes the SDK writes.
+Check: for a new credential in an outbound request, which attributes does the
+SDK in `node_modules` record for it, and does a test feed `redactDeep` those?
+Promoted at once: a security property (a credential reaching a third party).
+
+## F53 — State held by the browser outlives the account that made it
+PR (this branch, push reminders) · self-review (`/code-review`) · Push / sessions · fixed · promoted
+What happened: a push subscription was dropped by the header menu's sign-out
+only. The MCP page's "Use a different account" and an expired session left
+the first reader's due count arriving for the second, whose own panel said
+reminders were off.
+Missed because: the per-account localStorage key looked like enough; the
+subscription itself belongs to the browser and has no account.
+Check: does this change leave anything in the browser that is not keyed by
+account (a subscription, a cache, a worker)? List every way a session ends —
+each sign-out button, expiry — and what clears it after each.
+Promoted at once: cross-account data.
+
+## F54 — A one-shot request spent before its condition was known
+PR (this branch, push reminders) · self-review (`/code-review`) · Async UI · fixed · open
+What happened: tapping a reminder set a request that was cleared as soon as
+loading ended, and only then checked for due words. After a failed load, or
+with a refresh still out, the list was empty and the tap did nothing.
+Missed because: "not loading" was read as "loaded".
+Check: when an intent is consumed once, is it consumed only after what it
+depends on is known — loaded, not failed, not about to be refreshed?
+
+## F55 — A count that promises more than the button behind it delivers
+PR (this branch, push reminders) · self-review (`/code-review`) · UI state · fixed · open
+What happened: a reminder counted every due word, while the review it opened
+left out words added in the current session, so "5 words are due, tap to
+review them" could open nothing.
+Missed because: the server's count and the client's list were each right on
+their own terms.
+Check: where one surface shows a count and another acts on it, do the two use
+the same definition of what is counted?
+
+## F56 — Work done ahead of a step that can fail, and never undone
+PR (this branch, push reminders) · self-review (`/code-review`) · Async UI · fixed · open
+What happened: signing out stopped reminders first and then ignored the
+sign-out's result, so a failed one left the reader signed in with reminders
+silently off.
+Missed because: the auth client resolves with `{ error }` instead of
+rejecting, and the old handler had nothing to lose by ignoring it.
+Check: when something new runs before an existing step, what happens to it if
+that step fails, and does the caller even see the failure?
+
+## F57 — A platform default that makes the second one silent
+PR (this branch, push reminders) · self-review (`/code-review`) · Push · fixed · open
+What happened: every reminder used one notification tag without `renotify`,
+so one arriving while yesterday's was still in the tray replaced it without
+a sound or a banner.
+Missed because: only the first notification was ever tried.
+Check: was a thing that repeats (a notification, a toast, an announcement)
+tried a second time with the first still showing?
