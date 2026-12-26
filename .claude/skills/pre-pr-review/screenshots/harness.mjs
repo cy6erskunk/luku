@@ -50,7 +50,7 @@ const json = (route, body, status = 200) =>
  *   routes change it in place, so a scenario sees its own writes.
  * - translations: { tappedWord: { base, translations, pos, ... } } for the
  *   popup's lookup; anything else gets a placeholder.
- * - storage: extra localStorage entries, e.g. { "luku_active_label:u1": "Ch 1" }.
+ * - storage: extra localStorage entries, e.g. { "active_label:u1": "Ch 1" }.
  *   The API key entry is set already, so the key screen is skipped.
  * - push: what GET /api/push answers. Off by default, which also keeps the
  *   reminder offer off every other screen; pass { configured: true, publicKey }
@@ -80,7 +80,7 @@ export async function openApp({
   const state = { words: structuredClone(words), nextId: Math.max(100, ...words.map((w) => w.id + 1)) };
 
   await context.addInitScript(({ userId, storage, ocrText }) => {
-    localStorage.setItem(`luku_api_key:${userId}`, "sk-ant-screenshot");
+    localStorage.setItem(`anthropic_api_key:${userId}`, "sk-ant-screenshot");
     for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
     window.Tesseract = {
       createWorker: async () => ({

@@ -14,8 +14,8 @@ import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { fakeSql } from "@/lib/__tests__/helpers/fakeSql.js";
 import { generateToken, hashToken } from "@/lib/mcp/tokens";
 
-const RESOURCE = "https://luku.test/api/mcp";
-const METADATA_URL = "https://luku.test/.well-known/oauth-protected-resource/api/mcp";
+const RESOURCE = "https://app.test/api/mcp";
+const METADATA_URL = "https://app.test/.well-known/oauth-protected-resource/api/mcp";
 const ACCESS_TOKEN = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1LW9hdXRoIn0.c2lnbmF0dXJl";
 
 // The route builds its verifier once and caches it, so the fake delegates to
@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
     if (mocks.broken) throw new Error("OAuthConfigError: resource must be an absolute URL");
     mocks.created.push(options);
     return {
-      resourceMetadataUrl: "https://luku.test/.well-known/oauth-protected-resource/api/mcp",
+      resourceMetadataUrl: "https://app.test/.well-known/oauth-protected-resource/api/mcp",
       verifyAccessToken: (token) => mocks.verify(token),
     };
   },
@@ -69,7 +69,7 @@ describe("with OAuth configured", () => {
     const res = await POST(rpc(listWords));
 
     expect(res.status).toBe(401);
-    expect(res.headers.get("WWW-Authenticate")).toBe(`Bearer realm="luku", resource_metadata="${METADATA_URL}"`);
+    expect(res.headers.get("WWW-Authenticate")).toBe(`Bearer realm="mcp", resource_metadata="${METADATA_URL}"`);
   });
 
   it("verifies against the configured resource and Neon Auth issuer, building the verifier once", async () => {
@@ -152,7 +152,7 @@ describe("with a malformed MCP_OAUTH_RESOURCE", () => {
     const res = await post(rpc(listWords));
 
     expect(res.status).toBe(401);
-    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="luku"');
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="mcp"');
     expect(Sentry.captureException).toHaveBeenCalled();
   });
 });

@@ -7,8 +7,8 @@ import {
 
 export const DEFAULT_REMINDER_HOUR = 9;
 
-export const remindersStorageKey = (userId) => `luku_reminders:${userId}`;
-export const reminderNudgeStorageKey = (userId) => `luku_reminders_nudge:${userId}`;
+export const remindersStorageKey = (userId) => `reminders:${userId}`;
+export const reminderNudgeStorageKey = (userId) => `reminders_nudge:${userId}`;
 
 function readPref(userId) {
   try {

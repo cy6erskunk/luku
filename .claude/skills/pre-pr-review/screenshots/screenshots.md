@@ -36,7 +36,7 @@ const app = await openApp({
   out: "<scratchpad>/shots",
   words: [word(1, "juosta", ["to run"], "verb", { labels: ["Verbit"] })],
   translations: { Koira: { base: "koira", translations: ["dog"], pos: "noun" } },
-  storage: { "luku_active_label:u1": "Seitsemän veljestä 1" },
+  storage: { "active_label:u1": "Seitsemän veljestä 1" },
   ocrText: "Koira juoksi metsään.",
 });
 try {

@@ -23,7 +23,7 @@ export function useReviewRequest() {
   useEffect(() => {
     const worker = navigator.serviceWorker;
     if (!worker) return undefined;
-    const onMessage = (e) => { if (e.data?.type === "luku:review-due") setRequested(true); };
+    const onMessage = (e) => { if (e.data?.type === "review-due") setRequested(true); };
     worker.addEventListener("message", onMessage);
     return () => worker.removeEventListener("message", onMessage);
   }, []);

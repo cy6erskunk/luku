@@ -9,7 +9,7 @@ import { normalizeLabel } from "../../lib/shared/labels.js";
  * account's own localStorage key, so it never carries over to whoever signs in
  * next on the same browser.
  */
-export const activeLabelStorageKey = (userId) => `luku_active_label:${userId}`;
+export const activeLabelStorageKey = (userId) => `active_label:${userId}`;
 
 function readLabel(userId) {
   if (!userId) return null;

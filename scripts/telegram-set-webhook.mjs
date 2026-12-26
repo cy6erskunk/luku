@@ -3,7 +3,7 @@
  * One-off Telegram bot setup: point the webhook at a deployment and register
  * the command list.
  *
- *   node scripts/telegram-set-webhook.mjs https://luku.app
+ *   node scripts/telegram-set-webhook.mjs https://your-app.vercel.app
  *   node scripts/telegram-set-webhook.mjs --status
  *
  * Runs on your machine, not in the deployment, so it reads its configuration

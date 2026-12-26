@@ -12,7 +12,7 @@ import { headerBar } from "../lib/styles.js";
 export const SKELETON_DELAY_MS = 200;
 
 const D = "#0f1117";
-const bar = { background: "rgba(255,255,255,0.06)", borderRadius: 12, animation: "luku-skeleton-pulse 1.4s ease-in-out infinite" };
+const bar = { background: "rgba(255,255,255,0.06)", borderRadius: 12, animation: "app-skeleton-pulse 1.4s ease-in-out infinite" };
 const label = { ...bar, width: 56, height: 10, borderRadius: 4, marginBottom: 8 };
 const hidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
@@ -68,7 +68,7 @@ export default function LoadingSkeleton() {
         </div>
       )}
       <style>{`
-        @keyframes luku-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+        @keyframes app-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
         @media (prefers-reduced-motion: reduce) {
           [data-testid="loading-skeleton"] * { animation: none !important; }
         }

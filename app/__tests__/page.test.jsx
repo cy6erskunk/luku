@@ -852,7 +852,7 @@ describe("labelling words while reading", () => {
   beforeEach(() => {
     signedIn();
     saveKey();
-    localStorage.setItem("luku_active_label:u1", "Chapter 3");
+    localStorage.setItem("active_label:u1", "Chapter 3");
     mocks.translateWord.mockResolvedValue({ base: "koira", translations: ["dog"], formTranslation: "dog", pos: "noun" });
   });
 
@@ -903,7 +903,7 @@ describe("labelling words while reading", () => {
     await act(async () => { fireEvent.click(await screen.findByRole("button", { name: /Add to review list/ })); });
 
     expect("labels" in bodyOf(fetchMock, "POST")).toBe(false);
-    expect(localStorage.getItem("luku_active_label:u1")).toBeNull();
+    expect(localStorage.getItem("active_label:u1")).toBeNull();
   });
 
   it("labels a word already on the list from its popup", async () => {
@@ -954,12 +954,12 @@ describe("labelling words while reading", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename “Chapter 3”" }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "Luku 3" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rename" })); });
-    expect(localStorage.getItem("luku_active_label:u1")).toBe("Luku 3");
+    expect(localStorage.getItem("active_label:u1")).toBe("Luku 3");
 
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ words: [{ id: 3, labels: [] }] }) })));
     fireEvent.click(screen.getByRole("button", { name: "Remove label" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Remove label" })); });
-    expect(localStorage.getItem("luku_active_label:u1")).toBeNull();
+    expect(localStorage.getItem("active_label:u1")).toBeNull();
   });
 
   it("says so when labelling a saved word did not land", async () => {
@@ -1167,7 +1167,7 @@ describe("reminders", () => {
   };
   // What public/sw.js posts to an app that is already running.
   const tapReminder = () => act(async () => {
-    env.worker.dispatchEvent(new MessageEvent("message", { data: { type: "luku:review-due" } }));
+    env.worker.dispatchEvent(new MessageEvent("message", { data: { type: "review-due" } }));
   });
 
   it("starts the due review when opened from a reminder, and only the once", async () => {

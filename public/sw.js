@@ -60,7 +60,7 @@ async function openApp(path) {
   if (app) {
     try {
       await app.focus();
-      if (url.searchParams.get("review") === "due") app.postMessage({ type: "luku:review-due" });
+      if (url.searchParams.get("review") === "due") app.postMessage({ type: "review-due" });
       return;
     } catch {
       // The window went away, or may not be focused: start a new one.

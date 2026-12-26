@@ -10,8 +10,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
 import McpConnect from "../McpConnect.jsx";
 
-const ENDPOINT = "https://luku.test/api/mcp";
-const TOKEN = "luku_mcp_ZXhhbXBsZXRva2VudmFsdWU";
+const ENDPOINT = "https://app.test/api/mcp";
+const TOKEN = "mcp_pat_ZXhhbXBsZXRva2VudmFsdWU";
 
 const jsonOk = (body) => ({ ok: true, json: () => Promise.resolve(body) });
 
@@ -116,7 +116,7 @@ describe("minting", () => {
 
   it("offers the header value with the Bearer scheme already in it", async () => {
     // Claude sends a request header verbatim and prepends no scheme, so a bare
-    // token arrives as `Authorization: luku_mcp_…` and the server refuses it.
+    // token arrives as `Authorization: mcp_pat_…` and the server refuses it.
     stubApi();
     setup();
 

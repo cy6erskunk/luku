@@ -699,11 +699,11 @@ function LukuApp({ user }) {
       {/* Header */}
       <div style={{ ...headerBar, justifyContent: "space-between" }}>
         <BrandMark onClick={(e) => { e.stopPropagation(); handleGoHome(); }} />
-        <div className="luku-steps" style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
+        <div className="app-steps" style={{ display: "flex", gap: 4, alignItems: "center", flexShrink: 0 }}>
           {["Scan", "Read", "Review"].map((l, i) => (
             <div key={l} style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <div style={{ width: 20, height: 20, borderRadius: "50%", fontSize: 9, fontFamily: "monospace", display: "flex", alignItems: "center", justifyContent: "center", background: stage === i ? "#4a7c9e" : "rgba(255,255,255,0.05)", border: `1.5px solid ${stage === i ? "#4a7c9e" : "rgba(255,255,255,0.1)"}`, color: stage === i ? "#fff" : "#444" }}>{i + 1}</div>
-              {i < 2 && <div className="luku-step-line" style={{ width: 14, height: 1, background: "rgba(255,255,255,0.08)" }} />}
+              {i < 2 && <div className="app-step-line" style={{ width: 14, height: 1, background: "rgba(255,255,255,0.08)" }} />}
             </div>
           ))}
         </div>
@@ -844,10 +844,10 @@ function LukuApp({ user }) {
            the menu; on a phone the tagline (BrandMark's own rule) and the
            stage indicator give way so the chips and the menu never collide. */
         @media (max-width: 460px) {
-          .luku-step-line { width: 8px !important; }
+          .app-step-line { width: 8px !important; }
         }
         @media (max-width: 400px) {
-          .luku-steps { display: none !important; }
+          .app-steps { display: none !important; }
         }
         input:focus { outline: 1px solid rgba(74,124,158,0.5); }
       `}</style>

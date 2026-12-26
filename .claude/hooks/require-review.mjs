@@ -36,7 +36,7 @@ function git(args, cwd) {
 
 function markerDir(cwd) {
   // --git-path resolves correctly inside worktrees, where .git is a file.
-  const p = git(["rev-parse", "--git-path", "luku-review"], cwd);
+  const p = git(["rev-parse", "--git-path", "pre-pr-review"], cwd);
   return p.startsWith("/") ? p : join(cwd, p);
 }
 

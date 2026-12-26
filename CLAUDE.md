@@ -148,13 +148,13 @@ All domain state lives in custom hooks:
 
 | Hook | Owns |
 |------|------|
-| `useApiKey` | `savedKey` + localStorage persistence, under `luku_api_key:<userId>` |
-| `useSession` | Per-scan translation cache + localStorage persistence, under `luku_session:<userId>` |
+| `useApiKey` | `savedKey` + localStorage persistence, under `anthropic_api_key:<userId>` |
+| `useSession` | Per-scan translation cache + localStorage persistence, under `reader_session:<userId>` |
 | `useWords` | `dbWords`, `loadingWords`, `loadError`, word CRUD |
 | `useReview` | `queue`, `revIdx`, `showAnswer`, `grading`, SRS grading logic; `mode` is `due` / `new` / `repeat` / `reverse` / `reverse-practice`, and only `due` and `reverse` write a schedule — `reverse` to the word's reverse card, never its forward one — apart from Again on a re-added word in the `new` pass, which is a real Again |
 | `useImageProcessing` | `busy`, `step`, `err`, `preview`, `ocrProgress`, `ocrSource`, all crop state |
-| `useReminders` | This device's push reminders: `status`, `hour`, on / off / test. On is remembered under `luku_reminders:<userId>`, a dismissed offer under `luku_reminders_nudge:<userId>` |
-| `useActiveLabel` | `activeLabel`, under `luku_active_label:<userId>`, written from state in an effect |
+| `useReminders` | This device's push reminders: `status`, `hour`, on / off / test. On is remembered under `reminders:<userId>`, a dismissed offer under `reminders_nudge:<userId>` |
+| `useActiveLabel` | `activeLabel`, under `active_label:<userId>`, written from state in an effect |
 
 Cross-cutting actions that touch two hooks (`handleAddWord`, `handleDeleteWord`, `handleStartReview`, `handleScanAnother`, `onWord`) are composed in `page.jsx`.
 
@@ -372,7 +372,7 @@ what matters when changing it:
   what makes the `user_id` it resolves trustworthy downstream, exactly as the
   webhook secret is what makes Telegram's `from.id` trustworthy. Never add an
   endpoint here that takes a user id from a caller.
-- **Two credentials, one identity.** A `luku_mcp_` token is minted by
+- **Two credentials, one identity.** A `mcp_pat_` token is minted by
   `/api/mcp/tokens`, which *is* session-authenticated, and the `user_id` frozen
   into the row is whatever `getSession()` reported at that moment. An OAuth
   access token is issued by Neon Auth itself after the reader signs in on
@@ -381,7 +381,7 @@ what matters when changing it:
   credential reaches.
 - **Keep the auth seam one function wide.** The route's only auth step is
   `authenticate()` (`lib/mcp/authenticate.js`): "header → `user_id`". The
-  `luku_mcp_` prefix routes a token to the hashed lookup and anything else to
+  `mcp_pat_` prefix routes a token to the hashed lookup and anything else to
   the verifier, so a panel token never waits on Neon and an access token never
   touches the database. Neither `lib/mcp/protocol.js` nor `lib/mcp/tools.js`
   knows which credential it was; they take a `userId`.
@@ -641,7 +641,7 @@ thread instead.
 | `TELEGRAM_WEBHOOK_SECRET` | No | Telegram bot only; also derives the callback signing key |
 | `TELEGRAM_CRON_SECRET` | No | Bearer token for `/api/telegram/cron`, which sends both the Telegram and the push reminders |
 | `VAPID_PRIVATE_KEY` | No | Turns on push reminders. 32 random bytes in base64 (`openssl rand -base64 32`); the public key is derived from it. Changing it silences each device until Luku is next opened there |
-| `APP_URL` | No | Public base URL, used in bot messages. Push reminders need it to be https (`VERCEL_PROJECT_PRODUCTION_URL` stands in) |
+| `APP_URL` | No | Public base URL, linked in bot messages; unset, they say "open the app" with no link rather than guess a domain. Push reminders need it to be https (`VERCEL_PROJECT_PRODUCTION_URL` stands in) |
 | `SENTRY_TRACES_SAMPLE_RATE` | No | Server/edge trace sampling, 0–1. Defaults to 1 outside production, 0.1 in it |
 | `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` | No | The browser's copy of the same, inlined at build time |
 

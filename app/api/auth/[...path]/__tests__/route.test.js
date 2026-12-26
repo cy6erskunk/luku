@@ -24,7 +24,7 @@ describe("/api/auth/[...path]", () => {
     mocks.getAuth = () => { throw cause; };
     const { POST } = await import("../route.js");
 
-    const res = await POST(new Request("https://luku.test/api/auth/sign-in/social", { method: "POST" }), ctx);
+    const res = await POST(new Request("https://app.test/api/auth/sign-in/social", { method: "POST" }), ctx);
     const body = await res.json();
 
     expect(res.status).toBe(500);
@@ -40,7 +40,7 @@ describe("/api/auth/[...path]", () => {
     mocks.getAuth = () => ({ handler: () => upstream });
     const { GET, POST } = await import("../route.js");
 
-    const get = new Request("https://luku.test/api/auth/get-session");
+    const get = new Request("https://app.test/api/auth/get-session");
     expect(await (await GET(get, ctx)).text()).toBe("get");
     expect(upstream.GET).toHaveBeenCalledWith(get, ctx);
     expect(await (await POST(new Request(get, { method: "POST" }), ctx)).text()).toBe("post");

@@ -117,7 +117,7 @@ export default function McpConnect({ endpoint, onClose, onLost }) {
 
   // What a custom connector's `authorization` header wants. The scheme is part
   // of the value: Claude sends the header verbatim and prepends nothing, so a
-  // bare token arrives as `Authorization: luku_mcp_…` and is refused.
+  // bare token arrives as `Authorization: mcp_pat_…` and is refused.
   const headerValue = minted ? `Bearer ${minted.token}` : "";
 
   const copy = (what, text) => async () => {

@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
  * same reason the API key is: one shared name showed one reader's page to the
  * next person to sign in on the browser.
  */
-export const sessionStorageKey = (userId) => `luku_session:${userId}`;
+export const sessionStorageKey = (userId) => `reader_session:${userId}`;
 
 function readSession(userId) {
   if (!userId) return {};
