@@ -19,7 +19,6 @@ const { POST } = await import("../route.js");
 const Sentry = await import("@sentry/nextjs");
 
 const SECRET = "cron-s3cret";
-const OLD_SECRET = "val-town-s3cret";
 
 const makeRequest = (auth, extra = {}) => ({
   headers: { get: (name) => ({ authorization: auth, ...extra })[name] ?? null },
@@ -30,7 +29,6 @@ const scheduledRequest = () => makeRequest(`Bearer ${SECRET}`, { "x-vercel-cron-
 
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", SECRET);
-  vi.stubEnv("TELEGRAM_CRON_SECRET", OLD_SECRET);
   mocks.result = { considered: 2, sent: 1, skipped: 1, blocked: 0, failed: 0 };
   mocks.throwWith = null;
   mocks.runs = 0;
@@ -43,7 +41,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("POST /api/telegram/cron", () => {
+describe("POST /api/reminders/cron", () => {
   it("rejects a request with no Authorization header", async () => {
     expect((await POST(makeRequest(undefined))).status).toBe(401);
     expect(mocks.runs).toBe(0);
@@ -64,24 +62,10 @@ describe("POST /api/telegram/cron", () => {
 
   it("refuses everything when no cron secret is configured", async () => {
     vi.stubEnv("CRON_SECRET", "");
-    vi.stubEnv("TELEGRAM_CRON_SECRET", "");
     expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(401);
     expect((await POST(makeRequest("Bearer "))).status).toBe(401);
     expect((await POST(makeRequest("Bearer undefined"))).status).toBe(401);
     expect(mocks.runs).toBe(0);
-  });
-
-  it("still accepts the secret the Val Town val sends", async () => {
-    expect((await POST(makeRequest(`Bearer ${OLD_SECRET}`))).status).toBe(200);
-    expect(mocks.runs).toBe(1);
-  });
-
-  it("accepts either secret when only that one is configured", async () => {
-    vi.stubEnv("TELEGRAM_CRON_SECRET", "");
-    expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(200);
-    vi.stubEnv("CRON_SECRET", "");
-    vi.stubEnv("TELEGRAM_CRON_SECRET", OLD_SECRET);
-    expect((await POST(makeRequest(`Bearer ${OLD_SECRET}`))).status).toBe(200);
   });
 
   it("runs the reminder pass and reports what it did", async () => {
@@ -148,7 +132,7 @@ describe("the Sentry cron monitor", () => {
   });
 
   it("does not count a run from another scheduler", async () => {
-    await POST(makeRequest(`Bearer ${OLD_SECRET}`));
+    await POST(makeRequest(`Bearer ${SECRET}`));
     expect(mocks.runs).toBe(1);
     expect(statuses()).toEqual([]);
   });
@@ -163,6 +147,6 @@ describe("the Sentry cron monitor", () => {
     const [, monitor] = Sentry.captureCheckIn.mock.calls[0];
     const { reminders } = vercelConfig.schedules;
     expect(monitor.schedule.value).toBe(reminders.schedule);
-    expect(reminders.path).toBe("/api/telegram/cron");
+    expect(reminders.path).toBe("/api/reminders/cron");
   });
 });

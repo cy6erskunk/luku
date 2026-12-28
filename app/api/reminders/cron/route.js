@@ -7,20 +7,18 @@ import { sendReminders } from "@/lib/telegram/reminders";
 
 /**
  * Authorizes the scheduler. Vercel Schedules sends CRON_SECRET, a name Vercel
- * fixes. TELEGRAM_CRON_SECRET is what the Val Town val sends; it can go once
- * Val Town has shut down (10 January 2027).
- *
- * Compared as hashes so the timing-safe path always gets two equal-length
+ * fixes. Compared as hashes so the timing-safe path always gets two equal-length
  * inputs regardless of the token supplied.
  */
 function isAuthorized(request) {
+  const expected = process.env.CRON_SECRET;
+  if (!expected) return false;
+
   const header = request.headers.get("authorization") || "";
   const provided = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!provided) return false;
 
-  return [process.env.CRON_SECRET, process.env.TELEGRAM_CRON_SECRET].some(
-    (expected) => expected && timingSafeEqualHex(sha256(provided), sha256(expected))
-  );
+  return timingSafeEqualHex(sha256(provided), sha256(expected));
 }
 
 /**
@@ -51,8 +49,7 @@ function checkIn(request, status) {
 
 /**
  * The hourly reminder pass, for both channels: Telegram chats and devices with
- * push reminders on. Triggered by the schedule in vercel.json. The path predates
- * push and stays while the Val Town val still calls it.
+ * push reminders on. Triggered by the schedule in vercel.json.
  *
  * The two are independent. One failing must not cost the other's readers their
  * reminder, but it still answers 500, so the run shows as failed.

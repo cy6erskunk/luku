@@ -82,10 +82,10 @@ app/
     ├── push/route.js           # Push key / turn a device on / off (session authenticated)
     ├── push/test/route.js      # Test notification to one of the reader's own devices
     ├── auth/[...path]/route.js # Neon Auth catch-all
+    ├── reminders/cron/route.js # Hourly reminder pass, Telegram and push (bearer authenticated)
     └── telegram/
         ├── webhook/route.js    # Telegram updates (secret-token authenticated)
-        ├── link/route.js       # Mint link code / status / unlink (session authenticated)
-        └── cron/route.js       # Hourly reminder pass, Telegram and push (bearer authenticated)
+        └── link/route.js       # Mint link code / status / unlink (session authenticated)
 
 public/sw.js                    # Service worker: shows a push, opens the app on tap. No cache, no fetch handler
 
@@ -639,8 +639,7 @@ thread instead.
 | `TELEGRAM_BOT_TOKEN` | No | Telegram bot only. The most sensitive secret here — it grants full control of the bot |
 | `TELEGRAM_BOT_USERNAME` | No | Telegram bot only; used to build the `t.me` deep link |
 | `TELEGRAM_WEBHOOK_SECRET` | No | Telegram bot only; also derives the callback signing key |
-| `CRON_SECRET` | No | Bearer token for `/api/telegram/cron`, which sends both the Telegram and the push reminders. Vercel fixes the name and sends it with every scheduled run. Production only: a preview with its own database copy would send reminders twice |
-| `TELEGRAM_CRON_SECRET` | No | The same, as the old Val Town trigger sends it. Remove it, here and in the route, after Val Town shuts down on 10 January 2027 |
+| `CRON_SECRET` | No | Bearer token for `/api/reminders/cron`, which sends both the Telegram and the push reminders. Vercel fixes the name and sends it with every scheduled run. Production only: a preview with its own database copy would send reminders twice |
 | `VAPID_PRIVATE_KEY` | No | Turns on push reminders. 32 random bytes in base64 (`openssl rand -base64 32`); the public key is derived from it. Changing it silences each device until Luku is next opened there |
 | `APP_URL` | No | Public base URL, linked in bot messages; unset, they say "open the app" with no link rather than guess a domain. Push reminders need it to be https (`VERCEL_PROJECT_PRODUCTION_URL` stands in) |
 | `SENTRY_TRACES_SAMPLE_RATE` | No | Server/edge trace sampling, 0–1. Defaults to 1 outside production, 0.1 in it |
@@ -651,8 +650,8 @@ thread instead.
 Designed for Vercel — connect the GitHub repo, add the Neon integration, and run
 `db/schema.sql` once in the Neon SQL editor. The Telegram bot additionally needs
 its webhook registered (`npm run telegram:webhook -- <url>`; `npm run
-telegram:status` shows what is currently registered) and `CRON_SECRET` for the
-reminder cron.
+telegram:status` shows what is currently registered). Reminders, from the bot
+or by push, need `CRON_SECRET` for the reminder cron.
 
 Functions are pinned to `lhr1` (London) in `vercel.json`, next to the Neon
 database (`aws-eu-west-2`). The HTTP driver makes one request per query, and a
