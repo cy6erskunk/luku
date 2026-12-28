@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import vercelConfig from "../../../../../vercel.json";
 
 const mocks = vi.hoisted(() => ({ result: null, throwWith: null, runs: 0, push: null }));
 
@@ -11,19 +12,24 @@ vi.mock("@/lib/telegram/reminders", () => ({
   },
 }));
 vi.mock("@/lib/push/reminders", () => ({ sendPushReminders: (...args) => mocks.push(...args) }));
-vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureCheckIn: vi.fn() }));
 
 const { POST } = await import("../route.js");
 const Sentry = await import("@sentry/nextjs");
 
 const SECRET = "cron-s3cret";
+const OLD_SECRET = "val-town-s3cret";
 
-const makeRequest = (auth) => ({
-  headers: { get: (name) => (name === "authorization" ? auth ?? null : null) },
+const makeRequest = (auth, extra = {}) => ({
+  headers: { get: (name) => ({ authorization: auth, ...extra })[name] ?? null },
 });
 
+/** A run as Vercel Schedules sends it. */
+const scheduledRequest = () => makeRequest(`Bearer ${SECRET}`, { "x-vercel-cron-schedule": "0 * * * *" });
+
 beforeEach(() => {
-  vi.stubEnv("TELEGRAM_CRON_SECRET", SECRET);
+  vi.stubEnv("CRON_SECRET", SECRET);
+  vi.stubEnv("TELEGRAM_CRON_SECRET", OLD_SECRET);
   mocks.result = { considered: 2, sent: 1, skipped: 1, blocked: 0, failed: 0 };
   mocks.throwWith = null;
   mocks.runs = 0;
@@ -55,9 +61,25 @@ describe("POST /api/telegram/cron", () => {
   });
 
   it("refuses everything when no cron secret is configured", async () => {
+    vi.stubEnv("CRON_SECRET", "");
     vi.stubEnv("TELEGRAM_CRON_SECRET", "");
     expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(401);
+    expect((await POST(makeRequest("Bearer "))).status).toBe(401);
+    expect((await POST(makeRequest("Bearer undefined"))).status).toBe(401);
     expect(mocks.runs).toBe(0);
+  });
+
+  it("still accepts the secret the Val Town val sends", async () => {
+    expect((await POST(makeRequest(`Bearer ${OLD_SECRET}`))).status).toBe(200);
+    expect(mocks.runs).toBe(1);
+  });
+
+  it("accepts either secret when only that one is configured", async () => {
+    vi.stubEnv("TELEGRAM_CRON_SECRET", "");
+    expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(200);
+    vi.stubEnv("CRON_SECRET", "");
+    vi.stubEnv("TELEGRAM_CRON_SECRET", OLD_SECRET);
+    expect((await POST(makeRequest(`Bearer ${OLD_SECRET}`))).status).toBe(200);
   });
 
   it("runs the reminder pass and reports what it did", async () => {
@@ -96,5 +118,40 @@ describe("POST /api/telegram/cron", () => {
     mocks.push = vi.fn(async (_sql, { onFailure }) => { onFailure(refusal); return { failed: 1 }; });
     expect((await POST(makeRequest(`Bearer ${SECRET}`))).status).toBe(200);
     expect(Sentry.captureException).toHaveBeenCalledWith(refusal);
+  });
+});
+
+describe("the Sentry cron monitor", () => {
+  const statuses = () => Sentry.captureCheckIn.mock.calls.map(([checkIn]) => checkIn.status);
+
+  it("hears that a scheduled run succeeded", async () => {
+    await POST(scheduledRequest());
+    expect(statuses()).toEqual(["ok"]);
+  });
+
+  it("hears once that a scheduled run failed, even when both passes did", async () => {
+    mocks.throwWith = new Error("telegram pass broke");
+    mocks.push = vi.fn().mockRejectedValue(new Error("push pass broke"));
+    await POST(scheduledRequest());
+    expect(statuses()).toEqual(["error"]);
+  });
+
+  it("does not count a run from another scheduler", async () => {
+    await POST(makeRequest(`Bearer ${OLD_SECRET}`));
+    expect(mocks.runs).toBe(1);
+    expect(statuses()).toEqual([]);
+  });
+
+  it("does not count a refused run, so a wrong secret shows as a missed one", async () => {
+    await POST(makeRequest("Bearer nope", { "x-vercel-cron-schedule": "0 * * * *" }));
+    expect(statuses()).toEqual([]);
+  });
+
+  it("expects runs on the schedule vercel.json sets, for the path this route is at", async () => {
+    await POST(scheduledRequest());
+    const [, monitor] = Sentry.captureCheckIn.mock.calls[0];
+    const { reminders } = vercelConfig.schedules;
+    expect(monitor.schedule.value).toBe(reminders.schedule);
+    expect(reminders.path).toBe("/api/telegram/cron");
   });
 });

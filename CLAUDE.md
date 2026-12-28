@@ -639,7 +639,8 @@ thread instead.
 | `TELEGRAM_BOT_TOKEN` | No | Telegram bot only. The most sensitive secret here — it grants full control of the bot |
 | `TELEGRAM_BOT_USERNAME` | No | Telegram bot only; used to build the `t.me` deep link |
 | `TELEGRAM_WEBHOOK_SECRET` | No | Telegram bot only; also derives the callback signing key |
-| `TELEGRAM_CRON_SECRET` | No | Bearer token for `/api/telegram/cron`, which sends both the Telegram and the push reminders |
+| `CRON_SECRET` | No | Bearer token for `/api/telegram/cron`, which sends both the Telegram and the push reminders. Vercel fixes the name and sends it with every scheduled run. Production only: a preview with its own database copy would send reminders twice |
+| `TELEGRAM_CRON_SECRET` | No | The same, as the old Val Town trigger sends it. Remove it, here and in the route, after Val Town shuts down on 10 January 2027 |
 | `VAPID_PRIVATE_KEY` | No | Turns on push reminders. 32 random bytes in base64 (`openssl rand -base64 32`); the public key is derived from it. Changing it silences each device until Luku is next opened there |
 | `APP_URL` | No | Public base URL, linked in bot messages; unset, they say "open the app" with no link rather than guess a domain. Push reminders need it to be https (`VERCEL_PROJECT_PRODUCTION_URL` stands in) |
 | `SENTRY_TRACES_SAMPLE_RATE` | No | Server/edge trace sampling, 0–1. Defaults to 1 outside production, 0.1 in it |
@@ -650,7 +651,7 @@ thread instead.
 Designed for Vercel — connect the GitHub repo, add the Neon integration, and run
 `db/schema.sql` once in the Neon SQL editor. The Telegram bot additionally needs
 its webhook registered (`npm run telegram:webhook -- <url>`; `npm run
-telegram:status` shows what is currently registered) and a trigger for the
+telegram:status` shows what is currently registered) and `CRON_SECRET` for the
 reminder cron.
 
 Functions are pinned to `lhr1` (London) in `vercel.json`, next to the Neon
@@ -662,15 +663,18 @@ roughly half that from `lhr1`. If the database ever moves, move this with it.
 The `x-vercel-id` response header names the region a request ran in
 (`<edge>::<function region>::<id>`).
 
-The reminder cron is triggered by a Val Town scheduled val
-(`scripts/valtown-reminder-cron.ts`), which needs `LUKU_APP_URL` and
-`TELEGRAM_CRON_SECRET` set in the Val Town account. **Do not move this back to a
-GitHub Actions `schedule:` workflow** — that is where it used to live and it
-failed badly: GitHub drops scheduled runs under load, delivering as few as 1-2
-of 24 requested runs a day, which is enough to miss a user's reminder window
-entirely. The README records the measurements and the old workflow. The val
-throws on a non-2xx so Val Town's failure notification fires; keep that, because
-a swallowed 401 is indistinguishable from an hour with nobody due.
+The reminder cron is triggered hourly by Vercel Schedules (`schedules` in
+`vercel.json`), which on Hobby starts a run up to 15 minutes after the hour.
+**Do not move this back to a GitHub Actions `schedule:` workflow** — that is
+where it first lived and it failed badly: GitHub drops scheduled runs under
+load, delivering as few as 1-2 of 24 requested runs a day, which is enough to
+miss a user's reminder window entirely. The README records the measurements and
+the old workflow. Val Town ran it after that, until it announced its shutdown.
+Each scheduled run checks in with a Sentry cron monitor (`reminders`), sent
+only for requests carrying Vercel's `x-vercel-cron-schedule` header; keep that,
+because a run that was skipped or refused with a 401 is otherwise
+indistinguishable from an hour with nobody due. The monitor's schedule is
+restated in the route, and a test holds it to `vercel.json`.
 
 When debugging a missing reminder, first establish that a run actually
 *happened*. Reminder delivery is idempotent per user per local day
