@@ -139,8 +139,9 @@ Three things differ from production:
   Protection Bypass for Automation and register the webhook with the token in the
   query string, which Telegram preserves:
   `npm run telegram:webhook -- "https://<branch-alias>?x-vercel-protection-bypass=<token>"`
-- **Scope the variables to Preview** — a variable set only for Production is
-  absent from a preview deployment, and `DATABASE_URL` should point at the Neon
+- **Scope the variables to Preview**, all but `CRON_SECRET`
+  ([step 4](#4-schedule-the-reminders) says why) — a variable set only for
+  Production is absent from a preview deployment, and `DATABASE_URL` should point at the Neon
   branch you migrated.
 
 #### When the bot doesn't answer
@@ -173,7 +174,8 @@ thing to add is the secret:
    every run.
 2. Redeploy, since a new variable reaches only new deployments.
 3. To try it without waiting for the hour, run
-   `npx vercel schedules invoke reminders`. This is a real run: anyone who is
+   `npx vercel schedules invoke reminders` in a checkout linked to the project
+   (`npx vercel link`). This is a real run: anyone who is
    due gets their reminder.
 
 Leave `CRON_SECRET` off Preview. Schedules can run in preview environments too,
@@ -187,8 +189,8 @@ schedule needs in a 31-day month. Schedules is in beta.
 Each run reports to a Sentry cron monitor called `reminders`, which the first
 run creates. It raises an issue when a run fails or does not arrive, which
 matters because a run that never happened leaves no error anywhere else. Look
-for the monitor after the first run: if it is not there, `CRON_SECRET` is not
-set or the Sentry plan has no monitor to spare.
+for the monitor after the first run: if it is not there, the schedule is not
+running, `CRON_SECRET` is not set or the Sentry plan has no monitor to spare.
 
 **Moving from Val Town:** it shuts down on 10 January 2027. Until then the route
 also accepts the old `TELEGRAM_CRON_SECRET`, so keep that variable while the val

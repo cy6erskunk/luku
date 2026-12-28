@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import vercelConfig from "../../../../../vercel.json";
 
-const mocks = vi.hoisted(() => ({ result: null, throwWith: null, runs: 0, push: null }));
+const mocks = vi.hoisted(() => ({ result: null, throwWith: null, runs: 0, push: null, deferred: [] }));
 
 vi.mock("@/lib/db", () => ({ getDb: () => "sql" }));
 vi.mock("@/lib/telegram/reminders", () => ({
@@ -12,7 +12,8 @@ vi.mock("@/lib/telegram/reminders", () => ({
   },
 }));
 vi.mock("@/lib/push/reminders", () => ({ sendPushReminders: (...args) => mocks.push(...args) }));
-vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureCheckIn: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureCheckIn: vi.fn(), flush: vi.fn() }));
+vi.mock("next/server", () => ({ after: (task) => mocks.deferred.push(task) }));
 
 const { POST } = await import("../route.js");
 const Sentry = await import("@sentry/nextjs");
@@ -33,6 +34,7 @@ beforeEach(() => {
   mocks.result = { considered: 2, sent: 1, skipped: 1, blocked: 0, failed: 0 };
   mocks.throwWith = null;
   mocks.runs = 0;
+  mocks.deferred = [];
   mocks.push = vi.fn().mockResolvedValue({ considered: 1, sent: 1 });
 });
 
@@ -134,6 +136,15 @@ describe("the Sentry cron monitor", () => {
     mocks.push = vi.fn().mockRejectedValue(new Error("push pass broke"));
     await POST(scheduledRequest());
     expect(statuses()).toEqual(["error"]);
+  });
+
+  it("is sent before the function can be frozen, whichever way the run went", async () => {
+    await POST(scheduledRequest());
+    mocks.throwWith = new Error("telegram pass broke");
+    await POST(scheduledRequest());
+    expect(mocks.deferred).toHaveLength(2);
+    await Promise.all(mocks.deferred.map((task) => task()));
+    expect(Sentry.flush).toHaveBeenCalledTimes(2);
   });
 
   it("does not count a run from another scheduler", async () => {

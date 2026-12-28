@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { sendPushReminders } from "@/lib/push/reminders";
 import { sha256, timingSafeEqualHex } from "@/lib/telegram/link";
@@ -43,6 +44,9 @@ function checkIn(request, status) {
       timezone: "Etc/UTC",
     }
   );
+  // Vercel can freeze the function once it has replied, and a check-in still
+  // queued then would be reported as a run that never came.
+  after(() => Sentry.flush(2000));
 }
 
 /**
