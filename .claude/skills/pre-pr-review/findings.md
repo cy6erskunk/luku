@@ -675,3 +675,14 @@ a sound or a banner.
 Missed because: only the first notification was ever tried.
 Check: was a thing that repeats (a notification, a toast, an announcement)
 tried a second time with the first still showing?
+
+## F58 — Telemetry whose loss reads as the failure it watches for
+PR (this branch, Vercel Schedules) · self-review · API / monitoring · fixed · open
+What happened: the reminder route queued a Sentry cron check-in and replied.
+Nothing flushed it, so a function frozen after the reply could lose it, and
+the monitor would have reported a healthy run as one that never came.
+Missed because: the tests mock `@sentry/nextjs`, so queued and sent look the
+same, and `/api/claude` had already needed the same flush.
+Check: does anything sent near the end of a request (a check-in, an event, a
+log) have something holding the function open until it leaves, and what does
+its absence tell whoever is watching?

@@ -69,7 +69,7 @@ the environment you are targeting — Production, Preview, or both:
 TELEGRAM_BOT_TOKEN=123456:ABC-DEF...     # from BotFather
 TELEGRAM_BOT_USERNAME=YourLukuBot        # without the leading @
 TELEGRAM_WEBHOOK_SECRET=...              # openssl rand -hex 32
-TELEGRAM_CRON_SECRET=...                 # openssl rand -hex 32
+CRON_SECRET=...                          # openssl rand -hex 32; Production only, see step 4
 APP_URL=https://your-deployment.vercel.app
 ```
 
@@ -85,7 +85,7 @@ Use `-hex`, not `-base64`: Telegram restricts `TELEGRAM_WEBHOOK_SECRET` to
 `setWebhook` rejects.
 
 `.env.local` is gitignored. Only those three are needed locally —
-`TELEGRAM_CRON_SECRET` and `APP_URL` are read by the running app, not the script.
+`CRON_SECRET` and `APP_URL` are read by the running app, not the script.
 `TELEGRAM_WEBHOOK_SECRET` must be **identical** to the deployment's: it is what
 Telegram echoes back on every update, and a mismatch means the app rejects every
 delivery and the bot silently does nothing.
@@ -139,8 +139,9 @@ Three things differ from production:
   Protection Bypass for Automation and register the webhook with the token in the
   query string, which Telegram preserves:
   `npm run telegram:webhook -- "https://<branch-alias>?x-vercel-protection-bypass=<token>"`
-- **Scope the variables to Preview** — a variable set only for Production is
-  absent from a preview deployment, and `DATABASE_URL` should point at the Neon
+- **Scope the variables to Preview**, all but `CRON_SECRET`
+  ([step 4](#4-schedule-the-reminders) says why) — a variable set only for
+  Production is absent from a preview deployment, and `DATABASE_URL` should point at the Neon
   branch you migrated.
 
 #### When the bot doesn't answer
@@ -164,23 +165,36 @@ their own reminder time and timezone. The endpoint decides who is actually due
 and stamps `last_reminded_on`, so it won't message anyone twice in the same
 local day — which means extra or overlapping triggers are harmless.
 
-Use **Val Town**:
+**Vercel Schedules** calls it, from the `schedules` entry in
+[`vercel.json`](vercel.json), so deploying to production sets it up. The one
+thing to add is the secret:
 
-1. Create a new val at [val.town](https://val.town) and paste in
-   [`scripts/valtown-reminder-cron.ts`](scripts/valtown-reminder-cron.ts).
-2. Set its type to **Cron** with the schedule `7 * * * *`.
-3. Under *Settings → Environment Variables*, add `LUKU_APP_URL` and
-   `TELEGRAM_CRON_SECRET`.
+1. Run `openssl rand -hex 32` and add the result to Vercel as `CRON_SECRET`,
+   for **Production only**. Vercel fixes that name and sends the value with
+   every run.
+2. Redeploy, since a new variable reaches only new deployments.
+3. To try it without waiting for the hour, run
+   `npx vercel schedules invoke reminders` in a checkout linked to the project
+   (`npx vercel link`). This is a real run: anyone who is
+   due gets their reminder.
 
-Both hold the same values the deployment already has: `LUKU_APP_URL` is the
-deployment's `APP_URL`, and `TELEGRAM_CRON_SECRET` is verbatim the same secret.
-The `LUKU_` prefix is there because a Val Town account is a single namespace
-shared by every val you own, so `APP_URL` alone would be ambiguous — inside the
-deployment the variable keeps its unprefixed name.
+Leave `CRON_SECRET` off Preview. Schedules can run in preview environments too,
+and a preview with its own copy of the database would send everyone a second
+reminder. Without the secret it answers 401 and sends nothing.
 
-The val throws on any non-2xx response. That matters: Val Town emails you when a
-cron throws, so a 401 from a rotated secret surfaces instead of looking exactly
-like a quiet hour with nobody due.
+On the Hobby plan a run starts up to 15 minutes after the hour, and the
+5,000 runs a team gets per billing period are far more than the 744 an hourly
+schedule needs in a 31-day month. Schedules is in beta.
+
+Each run reports to a Sentry cron monitor called `reminders`, which the first
+run creates. It raises an issue when a run fails or does not arrive, which
+matters because a run that never happened leaves no error anywhere else. Look
+for the monitor after the first run: if it is not there, the schedule is not
+running, `CRON_SECRET` is not set or the Sentry plan has no monitor to spare.
+
+**Moving from Val Town:** it shuts down on 10 January 2027. Until then the route
+also accepts the old `TELEGRAM_CRON_SECRET`, so keep that variable while the val
+still runs; both triggers together send nothing twice. Afterwards, delete it.
 
 <details>
 <summary>Alternatives that were tried and rejected</summary>
@@ -220,12 +234,12 @@ jobs:
       - name: Trigger reminder run
         env:
           APP_URL: ${{ secrets.LUKU_APP_URL }}
-          CRON_SECRET: ${{ secrets.TELEGRAM_CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           set -euo pipefail
 
           if [ -z "${APP_URL}" ] || [ -z "${CRON_SECRET}" ]; then
-            echo "LUKU_APP_URL or TELEGRAM_CRON_SECRET is not configured" >&2
+            echo "LUKU_APP_URL or CRON_SECRET is not configured" >&2
             exit 1
           fi
 
@@ -239,10 +253,10 @@ jobs:
           cat response.json
 ```
 
-It needs `LUKU_APP_URL` and `TELEGRAM_CRON_SECRET` as repository secrets. Since
+It needs `LUKU_APP_URL` and `CRON_SECRET` as repository secrets. Since
 the endpoint is idempotent per user per local day, adding this back alongside
-Val Town would be safe — it just is not worth the maintenance for a scheduler
-that misses most of its runs.
+Vercel Schedules would be safe — it just is not worth the maintenance for a
+scheduler that misses most of its runs.
 
 Minute `:05` is a contended slot, and moving to an odd minute is the usual
 advice. Do not expect it to rescue this: a shortfall from 24 runs to 1 is an
@@ -251,9 +265,10 @@ survived were themselves scattered across the hour rather than landing near
 :05, which is what a queue being shed looks like rather than one being
 delayed.
 
-**Vercel Cron.** A fine fit on Pro, but the Hobby plan allows only one run per
-day, which collapses everyone onto a single reminder time and defeats the point
-of per-user `reminder_hour` and timezone.
+**Vercel Cron Jobs.** The older feature that Schedules replaces (`crons` in
+`vercel.json`). On Hobby it allows only one run per day, which collapses
+everyone onto a single reminder time and defeats the point of per-user
+`reminder_hour` and timezone.
 
 </details>
 
@@ -297,10 +312,10 @@ all. On Android and on computers a normal browser tab is enough.
    [What the key is for](#what-vapid_private_key-is) is below.
 
 3. Make sure the hourly trigger is running. It is the same one the Telegram bot
-   uses: `TELEGRAM_CRON_SECRET` on the deployment and the Val Town val from
-   [step 4 of the bot's setup](#4-schedule-the-reminders). If the bot's
-   reminders already arrive, there is nothing to do. Without the bot, set up
-   just that secret and that val.
+   uses: the schedule in `vercel.json` and `CRON_SECRET` on the deployment,
+   from [step 4 of the bot's setup](#4-schedule-the-reminders). If the bot's
+   reminders already arrive, there is nothing to do. Without the bot, set just
+   that secret.
 4. Redeploy, since a new variable reaches only new deployments.
 
 Until `VAPID_PRIVATE_KEY` is set, **☰ → Reminders** says that reminders are
@@ -364,7 +379,7 @@ add it again so that it picks up the new icon and app settings.
 | **Reminders** in the menu offers to turn them on | "Not set up": `VAPID_PRIVATE_KEY` or an https `APP_URL` is missing or malformed; the server log names which |
 | Turning them on succeeds | `db/schema.sql` has not been re-run; the cause is in Sentry |
 | **Send a test** arrives | A Focus, or iOS Settings → Notifications → Luku. A refusal by the push service goes to Sentry |
-| The val's last run logs `"push":{…}` | `"push":null` means the deployment has no usable key. No run at all means the trigger is not set up |
+| Vercel's runtime logs have a `Reminder run:` line from the last hour, with `"push":{…}` | `"push":null` means the deployment has no usable key. A 401 on `/api/telegram/cron` means `CRON_SECRET` is missing or was added after the last deploy. No request at all means the schedule is not running: `npx vercel schedules list` |
 
 In that log line, `considered` is the devices whose hour has passed and that
 have had none today, and `skipped` those with nothing due.
