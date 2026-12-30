@@ -237,7 +237,8 @@ CREATE INDEX IF NOT EXISTS review_log_user ON review_log (user_id, reviewed_at);
 --
 -- A label keeps the spelling it was typed with; two labels differing only in
 -- case are the same label, so every statement writing the column matches on
--- lower(). No index: no query filters by label on the server yet.
+-- lower(). No index: the one server query that filters by label, MCP
+-- list_words, is already narrowed to one user's rows.
 --
 -- The CHECK is the per-word cap (MAX_LABELS_PER_WORD). It is here rather
 -- than in the route because an add can land on a row another request has just
@@ -246,7 +247,9 @@ CREATE INDEX IF NOT EXISTS review_log_user ON review_log (user_id, reviewed_at);
 --
 -- Run this before the deploy that writes labels. POST /api/words names the
 -- column only when a save carries labels, so words without one still save on
--- a database that has not had it.
+-- a database that has not had it. The MCP server's list_words and get_word
+-- do need it, as they need lapses: until it is run, both answer with an
+-- error.
 ALTER TABLE words ADD COLUMN IF NOT EXISTS labels TEXT[] NOT NULL DEFAULT '{}'
   CONSTRAINT words_labels_max CHECK (cardinality(labels) <= 20);
 

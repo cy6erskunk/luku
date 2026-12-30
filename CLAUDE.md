@@ -281,7 +281,9 @@ every word and filters there, so no label needs to be a row of its own.
 - **MCP reads them, never writes them.** `list_words` returns each card's
   `labels` and takes a `label` that narrows any filter, as one more condition
   in each of its statements, written so a null label passes everything.
-  `update_word` still names its four columns and no more. No index: a user's
+  `update_word` still names its four columns and no more. Unlike `POST`, its
+  reads name the column on every call, so a database without the migration
+  fails them, as it would without `lapses`. No index: a user's
   rows are already narrowed by `user_id`, and an `unnest` per row of one
   vocabulary costs nothing worth one. Not on the bot yet.
 
