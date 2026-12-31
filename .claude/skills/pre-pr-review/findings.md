@@ -686,3 +686,14 @@ same, and `/api/claude` had already needed the same flush.
 Check: does anything sent near the end of a request (a check-in, an event, a
 log) have something holding the function open until it leaves, and what does
 its absence tell whoever is watching?
+
+## F59 — A read that names a new column on every call
+PR (this branch, MCP label filter) · self-review (`/code-review`) · MCP / database · fixed · open
+What happened: `list_words` and `get_word` started selecting `labels`, and
+the label condition names it even when no label is passed, so a database
+without the labels migration failed every MCP read. The schema comment
+promised only that `POST` still works, and the docs said nothing.
+Missed because: the Database section asks whether a migration is safe to
+re-run, not what each new reference to a column does before it has run.
+Check: does every new reference to a column added by a migration either work
+without it or say, beside the migration, which surfaces fail until it is run?

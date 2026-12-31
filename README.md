@@ -534,6 +534,11 @@ first, then the ones coming due soonest — and its `due_now` says how many are
 due already, since a chat client has no reliable clock to tell overdue from
 upcoming by itself.
 
+Every card comes back with its `labels`, and `label: "Luku 3"` narrows any
+filter to the cards carrying that label (matched regardless of case), so "what
+did I fail from chapter 3" is one call. Labels are read-only here: they are
+added and renamed in the app.
+
 ### Skills it shares
 
 The server also publishes [Agent Skills](https://agentskills.io/): workflows
