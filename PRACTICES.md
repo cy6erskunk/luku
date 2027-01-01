@@ -501,7 +501,7 @@ do.
 | Database | Neon Postgres; `db/schema.sql` run by hand in the SQL editor | A deploy does **not** migrate anything |
 | Auth | Neon Auth; the Vercel integration sets `VITE_NEON_AUTH_URL`, which `lib/auth/server.js` copies to `NEON_AUTH_BASE_URL` | |
 | Backups | `b2-backup.yml`, daily 05:00 UTC `pg_dump` to Backblaze B2, 7-day retention | Anything stored unhashed lives in backups for a week |
-| Reminders | Vercel Schedules (`schedules` in `vercel.json`), hourly, calls `/api/telegram/cron` with `CRON_SECRET` as a bearer token; one run sends both the Telegram and the push reminders, and checks in with the Sentry monitor `reminders` | It lived in GitHub Actions and delivered as few as 1–2 of 24 runs a day. Do not move it back. `CRON_SECRET` is for Production only |
+| Reminders | Vercel Schedules (`schedules` in `vercel.json`), hourly, calls `/api/reminders/cron` with `CRON_SECRET` as a bearer token; one run sends both the Telegram and the push reminders, and checks in with the Sentry monitor `reminders` | It lived in GitHub Actions and delivered as few as 1–2 of 24 runs a day. Do not move it back. `CRON_SECRET` is for Production only |
 | Webhook | Registered by hand: `npm run telegram:webhook -- <url>` | Deploying does not register it; a new deployment URL means re-running it |
 | Errors | Sentry, with source maps uploaded at build and a `/monitoring` tunnel route | |
 

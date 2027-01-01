@@ -69,7 +69,7 @@ the environment you are targeting — Production, Preview, or both:
 TELEGRAM_BOT_TOKEN=123456:ABC-DEF...     # from BotFather
 TELEGRAM_BOT_USERNAME=YourLukuBot        # without the leading @
 TELEGRAM_WEBHOOK_SECRET=...              # openssl rand -hex 32
-CRON_SECRET=...                          # openssl rand -hex 32; Production only, see step 4
+CRON_SECRET=...                          # openssl rand -hex 32; Production only, see "The hourly reminder run"
 APP_URL=https://your-deployment.vercel.app
 ```
 
@@ -140,7 +140,7 @@ Three things differ from production:
   query string, which Telegram preserves:
   `npm run telegram:webhook -- "https://<branch-alias>?x-vercel-protection-bypass=<token>"`
 - **Scope the variables to Preview**, all but `CRON_SECRET`
-  ([step 4](#4-schedule-the-reminders) says why) — a variable set only for
+  ([why](#the-hourly-reminder-run)) — a variable set only for
   Production is absent from a preview deployment, and `DATABASE_URL` should point at the Neon
   branch you migrated.
 
@@ -158,12 +158,37 @@ Work down this ladder; each step isolates one layer.
 `/start` is silent, the problem is the database connection. Anything that fails
 after authentication is captured in Sentry, including a mismatched secret.
 
-### 4. Schedule the reminders
+### 4. Turn on the reminders
 
-The reminder endpoint is called hourly rather than daily so each user can pick
-their own reminder time and timezone. The endpoint decides who is actually due
-and stamps `last_reminded_on`, so it won't message anyone twice in the same
-local day — which means extra or overlapping triggers are harmless.
+Set `CRON_SECRET`, as [The hourly reminder run](#the-hourly-reminder-run)
+describes. Without it the bot still answers and reviews, but never reminds.
+
+### 5. Connect an account
+
+Sign into Luku, tap **☰ → Telegram** in the header, and hit *Connect Telegram*. That opens
+the bot with a one-time code; tapping **START** binds the two accounts. The bot
+confirms with the email of the account it linked.
+
+### Commands
+
+| Command | Behaviour |
+|---|---|
+| `/review` | Start a review session |
+| `/due` | How many words are waiting |
+| `/settings` | Show the reminder schedule, timezone, and the current time there |
+| `/pause`, `/resume` | Turn daily reminders off and on |
+| `/settime 21` | Reminder hour, in your local time |
+| `/settz Europe/Helsinki` | Set your timezone |
+| `/disconnect` | Unlink the chat; your words are untouched |
+
+## The hourly reminder run
+
+Both kinds of reminder, the Telegram bot's and [push](#push-reminders-optional),
+are sent by one endpoint, `/api/reminders/cron`. It is called hourly rather
+than daily so each user can pick their own reminder time and timezone. The
+endpoint decides who is actually due and stamps `last_reminded_on`, so it won't
+message anyone twice in the same local day — which means extra or overlapping
+triggers are harmless.
 
 **Vercel Schedules** calls it, from the `schedules` entry in
 [`vercel.json`](vercel.json), so deploying to production sets it up. The one
@@ -191,10 +216,6 @@ run creates. It raises an issue when a run fails or does not arrive, which
 matters because a run that never happened leaves no error anywhere else. Look
 for the monitor after the first run: if it is not there, the schedule is not
 running, `CRON_SECRET` is not set or the Sentry plan has no monitor to spare.
-
-**Moving from Val Town:** it shuts down on 10 January 2027. Until then the route
-also accepts the old `TELEGRAM_CRON_SECRET`, so keep that variable while the val
-still runs; both triggers together send nothing twice. Afterwards, delete it.
 
 <details>
 <summary>Alternatives that were tried and rejected</summary>
@@ -246,7 +267,7 @@ jobs:
           status=$(curl -sS --fail-with-body \
             --retry 3 --retry-delay 5 --retry-all-errors \
             -o response.json -w '%{http_code}' \
-            -X POST "${APP_URL%/}/api/telegram/cron" \
+            -X POST "${APP_URL%/}/api/reminders/cron" \
             -H "Authorization: Bearer ${CRON_SECRET}")
 
           echo "HTTP ${status}"
@@ -272,24 +293,6 @@ everyone onto a single reminder time and defeats the point of per-user
 
 </details>
 
-### 5. Connect an account
-
-Sign into Luku, tap **☰ → Telegram** in the header, and hit *Connect Telegram*. That opens
-the bot with a one-time code; tapping **START** binds the two accounts. The bot
-confirms with the email of the account it linked.
-
-### Commands
-
-| Command | Behaviour |
-|---|---|
-| `/review` | Start a review session |
-| `/due` | How many words are waiting |
-| `/settings` | Show the reminder schedule, timezone, and the current time there |
-| `/pause`, `/resume` | Turn daily reminders off and on |
-| `/settime 21` | Reminder hour, in your local time |
-| `/settz Europe/Helsinki` | Set your timezone |
-| `/disconnect` | Unlink the chat; your words are untouched |
-
 ## Push reminders (optional)
 
 One notification a day, at an hour the reader picks, when words are due — from
@@ -311,11 +314,8 @@ all. On Android and on computers a normal browser tab is enough.
 
    [What the key is for](#what-vapid_private_key-is) is below.
 
-3. Make sure the hourly trigger is running. It is the same one the Telegram bot
-   uses: the schedule in `vercel.json` and `CRON_SECRET` on the deployment,
-   from [step 4 of the bot's setup](#4-schedule-the-reminders). If the bot's
-   reminders already arrive, there is nothing to do. Without the bot, set just
-   that secret.
+3. Set `CRON_SECRET`, as [The hourly reminder run](#the-hourly-reminder-run)
+   describes. If the bot's reminders already arrive, it is set.
 4. Redeploy, since a new variable reaches only new deployments.
 
 Until `VAPID_PRIVATE_KEY` is set, **☰ → Reminders** says that reminders are
@@ -379,7 +379,7 @@ add it again so that it picks up the new icon and app settings.
 | **Reminders** in the menu offers to turn them on | "Not set up": `VAPID_PRIVATE_KEY` or an https `APP_URL` is missing or malformed; the server log names which |
 | Turning them on succeeds | `db/schema.sql` has not been re-run; the cause is in Sentry |
 | **Send a test** arrives | A Focus, or iOS Settings → Notifications → Luku. A refusal by the push service goes to Sentry |
-| Vercel's runtime logs have a `Reminder run:` line from the last hour, with `"push":{…}` | `"push":null` means the deployment has no usable key. A 401 on `/api/telegram/cron` means `CRON_SECRET` is missing or was added after the last deploy. No request at all means the schedule is not running: `npx vercel schedules list` |
+| Vercel's runtime logs have a `Reminder run:` line from the last hour, with `"push":{…}` | `"push":null` means the deployment has no usable key. A 401 on `/api/reminders/cron` means `CRON_SECRET` is missing or was added after the last deploy. No request at all means the schedule is not running: `npx vercel schedules list` |
 
 In that log line, `considered` is the devices whose hour has passed and that
 have had none today, and `skipped` those with nothing due.
